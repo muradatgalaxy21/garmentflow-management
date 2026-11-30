@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { NavLink, Outlet, matchPath, useLocation, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Inbox, MessagesSquare, Package, ClipboardList, Users, HardHat, Factory, Truck, LogOut, Loader2, GitBranch, ClipboardPenLine, Wallet, Store, Receipt, HandCoins, BadgeDollarSign, FileBarChart } from "lucide-react";
+import { LayoutDashboard, Inbox, MessagesSquare, Package, ClipboardList, Users, HardHat, Factory, Truck, LogOut, Loader2, GitBranch, ClipboardPenLine, Wallet, Store, Receipt, HandCoins, BadgeDollarSign, FileBarChart, Settings } from "lucide-react";
 import type { Permission } from "@/lib/permissions";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -53,6 +53,8 @@ const financeNav: NavItem[] = [
   { title: "Reports", url: "/admin/finance/reports", icon: FileBarChart, end: false, perm: "finance_reports.view" },
 ];
 
+const accountNav: NavItem[] = [{ title: "Settings", url: "/admin/settings", icon: Settings, end: false }];
+
 export default function AdminLayout() {
   const { user, isStaff, isAdmin, isManager, loading, signOut, can } = useAuth();
   const navigate = useNavigate();
@@ -99,7 +101,7 @@ export default function AdminLayout() {
               <p className="font-wordmark font-bold text-sidebar-foreground">En En Garments</p>
               <p className="text-xs text-sidebar-foreground/60">Admin Portal</p>
             </div>
-            {([["Manage", adminNav], ["Finance", financeNav]] as const).map(([label, items]) => {
+            {([["Manage", adminNav], ["Finance", financeNav], ["Account", accountNav]] as const).map(([label, items]) => {
               const visible = items.filter((i) => !i.perm || can(i.perm));
               if (visible.length === 0) return null;
               return (

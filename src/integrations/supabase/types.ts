@@ -92,6 +92,72 @@ export type Database = {
         }
         Relationships: []
       }
+      app_settings: {
+        Row: {
+          client_code_expiry_days: number
+          company_address: string | null
+          company_email: string | null
+          company_name: string
+          company_ntn: string | null
+          company_phone: string | null
+          daily_summary_enabled: boolean
+          daily_summary_recipients: string[]
+          default_worker_language: string
+          id: boolean
+          logo_url: string | null
+          low_stock_default: number
+          notify_department_closed: boolean
+          notify_new_order: boolean
+          notify_new_rfq: boolean
+          owner_email: string
+          staff_helper_enabled: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          client_code_expiry_days?: number
+          company_address?: string | null
+          company_email?: string | null
+          company_name?: string
+          company_ntn?: string | null
+          company_phone?: string | null
+          daily_summary_enabled?: boolean
+          daily_summary_recipients?: string[]
+          default_worker_language?: string
+          id?: boolean
+          logo_url?: string | null
+          low_stock_default?: number
+          notify_department_closed?: boolean
+          notify_new_order?: boolean
+          notify_new_rfq?: boolean
+          owner_email?: string
+          staff_helper_enabled?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          client_code_expiry_days?: number
+          company_address?: string | null
+          company_email?: string | null
+          company_name?: string
+          company_ntn?: string | null
+          company_phone?: string | null
+          daily_summary_enabled?: boolean
+          daily_summary_recipients?: string[]
+          default_worker_language?: string
+          id?: boolean
+          logo_url?: string | null
+          low_stock_default?: number
+          notify_department_closed?: boolean
+          notify_new_order?: boolean
+          notify_new_rfq?: boolean
+          owner_email?: string
+          staff_helper_enabled?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       admin_notifications: {
         Row: {
           batch_id: string | null
@@ -1596,6 +1662,33 @@ export type Database = {
         }
         Relationships: []
       }
+      user_settings: {
+        Row: {
+          email_notifications: boolean
+          language: string | null
+          muted_kinds: string[]
+          text_size: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          email_notifications?: boolean
+          language?: string | null
+          muted_kinds?: string[]
+          text_size?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          email_notifications?: boolean
+          language?: string | null
+          muted_kinds?: string[]
+          text_size?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_permissions: {
         Row: {
           created_at: string
@@ -2209,6 +2302,18 @@ export type Database = {
       post_finance_entry: {
         Args: { _expected_modified_at: string; _id: string; _table: string }
         Returns: undefined
+      }
+      public_app_settings: {
+        Args: never
+        Returns: {
+          company_address: string | null
+          company_email: string | null
+          company_name: string
+          company_phone: string | null
+          default_worker_language: string
+          logo_url: string | null
+          staff_helper_enabled: boolean
+        }[]
       }
       reopen_period: {
         Args: { _month: string; _note: string }
