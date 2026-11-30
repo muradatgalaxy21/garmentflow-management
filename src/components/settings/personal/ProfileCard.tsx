@@ -23,7 +23,7 @@ interface Row {
 
 /** Name + phone are editable. Role / employee ID / department are display-only; only name+phone are ever sent. */
 export default function ProfileCard() {
-  const { user, isAdmin, isManager } = useAuth();
+  const { user, isAdmin, isManager, loading } = useAuth();
   const { toast } = useToast();
   const [row, setRow] = useState<Row | null>(null);
   const [saving, setSaving] = useState(false);
@@ -68,7 +68,7 @@ export default function ProfileCard() {
         <CardDescription>Your name and phone. Role, employee ID and department are set by an admin.</CardDescription>
       </CardHeader>
       <CardContent>
-        {!row ? (
+        {!row || loading ? (
           <p className="text-sm text-muted-foreground">Loading…</p>
         ) : (
           <form onSubmit={save} className="grid gap-4 md:grid-cols-2">

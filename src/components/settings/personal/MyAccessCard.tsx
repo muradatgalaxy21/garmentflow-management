@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 
 /** Read-only view of what this account may do. Grants are managed by an admin in Employees. */
 export default function MyAccessCard() {
-  const { isAdmin, permissions } = useAuth();
+  const { isAdmin, permissions, loading } = useAuth();
 
   const rows = SECTIONS.map((s) => ({
     ...s,
@@ -20,7 +20,9 @@ export default function MyAccessCard() {
         <CardDescription>What you can do in the admin portal. Need something changed? Ask an admin.</CardDescription>
       </CardHeader>
       <CardContent>
-        {isAdmin ? (
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Loading…</p>
+        ) : isAdmin ? (
           <p className="text-sm">Full access to everything.</p>
         ) : groups.length === 0 ? (
           <p className="text-sm text-muted-foreground">No extra permissions granted yet.</p>
