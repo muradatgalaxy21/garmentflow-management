@@ -1,4 +1,4 @@
-project_id = "bwfpqkplwdjwjzrymhuh"
+project_id = "pyvsnbyewrwzzjbvbxnh"
 
 # Public chatbot — no auth required so visitors can chat with the assistant
 [functions.chat]
