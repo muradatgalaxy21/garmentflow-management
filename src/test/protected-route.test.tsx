@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 
-const mockAuth = vi.hoisted(() => ({ user: null as any, roles: [] as string[], loading: false }));
+const mockAuth = vi.hoisted(() => ({ user: null as any, roles: [] as string[], loading: false, removed: false }));
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => mockAuth,
 }));
@@ -48,5 +48,15 @@ describe("ProtectedRoute role gating", () => {
     mockAuth.roles = ["worker"];
     renderGuarded(["admin", "staff", "manager"]);
     expect(screen.queryByText("secret content")).toBeNull();
+  });
+
+  it("tells a removed user why they were signed out", () => {
+    mockAuth.user = null;
+    mockAuth.roles = [];
+    mockAuth.removed = true;
+    renderGuarded(["admin"]);
+    expect(screen.getByText(/account was removed/i)).toBeInTheDocument();
+    expect(screen.queryByText("secret content")).toBeNull();
+    mockAuth.removed = false;
   });
 });
