@@ -29,3 +29,6 @@ Admin › Settings › **My account** tab, seen by admin, staff and managers (`s
 ## 2026-11-30 17:30
 - Verified on Test in browser as `staff@mock` and `manager@mock`: all four cards render; My access lists real grants; role shows Staff/Manager; staff edited phone and it saved, `department` stays unchanged when sent; no horizontal overflow at 375px. Fixed a flash of "No extra permissions"/wrong role while auth loads.
 - **Blocker:** `public.user_settings` does not exist on Test ("Could not find the table"), so notification prefs persistence is untested. Needs foundation migration `20261130000000` applied to Test by the main session; then retest toggles + reload.
+
+## 2026-11-30 18:00
+- `user_settings` now on Test. Verified: manager email on/off saved and persisted across reload (restored after); staff `new_rfq` mute saved as `muted_kinds=['new_rfq']`, then unmuted; kinds shown follow permissions (manager: only the locked Permission changes row; staff: RFQ, order, locked row); 375px no overflow. Prefs restored to defaults. Blocker cleared.
