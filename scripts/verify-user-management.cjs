@@ -73,6 +73,10 @@ async function issue(by, purpose, target, code) {
     let r = await res(call(sE, { action: "update", userId: w1.id, fullName: "Renamed Worker", email: "", phone: w1.phone }));
     ok(r.status === 200, "employees.update renames a worker " + (r.status !== 200 ? JSON.stringify(r.data) : ""));
     ok((await prof(w1.id)).full_name === "Renamed Worker", "profile name changed");
+    r = await res(call(sE, { action: "update", userId: victim.id, fullName: "UM victim", email: `um-takeover-${tag}@mock.enen.test`, phone: "" }));
+    ok(r.status === 403, "employees.update cannot change a manager's login email (takeover guard)");
+    r = await res(call(sE, { action: "update", userId: victim.id, fullName: "UM victim renamed", email: victim.email, phone: "" }));
+    ok(r.status === 200, "employees.update can still rename a manager");
     r = await res(call(sE, { action: "update", userId: client.id, fullName: "Hack", email: client.email, phone: "" }));
     ok(r.status === 403, "employees.update cannot edit a client");
     r = await res(call(sE, { action: "update", userId: admin.uid, fullName: "Hack", email: "", phone: "" }));

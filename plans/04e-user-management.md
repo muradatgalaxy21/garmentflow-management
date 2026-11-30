@@ -49,3 +49,7 @@ Follow-ups for integration (not my files):
 - `types.ts`: I hand-added `profiles.deactivated_at/by`; regenerate from Test.
 - Direct profile email/phone edits by RLS (client ProfilePage, employees.update holders via REST) only change the display copy, never the login. Lock them if that matters.
 - Live rollout: migration `20261130020000`, deploy `admin-manage-user` + `owner-passcode`; RESEND key already used by existing functions.
+
+## 2026-11-30 16:30 security review fixes
+- Takeover guard: only an admin may change the login email/phone of staff or managers (an `employees.update` holder could otherwise reset a higher-privileged account's password). Name edits stay allowed. Deviates from the plain reading of "staff may edit workers/staff/managers": tell the owner.
+- Edge functions refuse a removed caller. Known ceiling: a removed user's existing access token still passes table RLS until it expires (about 1 hour); refresh is blocked and the UI signs them out at once. Closing it fully means making `has_role`/`has_permission` return false for removed users (touches every policy), left as a follow-up.
