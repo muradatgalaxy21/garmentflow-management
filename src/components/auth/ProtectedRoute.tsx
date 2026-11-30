@@ -15,13 +15,22 @@ interface Props {
 
 // Wrapper component that gates a route by login state and (optionally) by role.
 export default function ProtectedRoute({ children, requireRoles, requireClientActivated }: Props) {
-  const { user, roles, clientActivated, loading } = useAuth();
+  const { user, roles, clientActivated, removed, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Loader2 className="w-6 h-6 animate-spin text-accent" />
+      </div>
+    );
+  }
+
+  if (!user && removed) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 p-6 text-center">
+        <p className="font-medium text-foreground">Your account was removed. Contact En En Garments.</p>
+        <a href="/auth" className="text-sm underline text-muted-foreground">Back to sign in</a>
       </div>
     );
   }

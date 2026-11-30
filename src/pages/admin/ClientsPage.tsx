@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { Eye, Loader2, Users } from "lucide-react";
+import { Eye, Loader2, Pencil, UserCheck, UserX, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
+import { useConfirm } from "@/components/ConfirmDialog";
+import { canEditContact, canRemoveUser } from "@/lib/userReach";
+import { restoreUser } from "@/lib/userManagement";
+import EditContactDialog from "@/components/users/EditContactDialog";
+import RemoveUserDialog from "@/components/users/RemoveUserDialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -19,6 +27,7 @@ interface Profile {
   company: string | null;
   phone: string | null;
   email: string | null;
+  deactivated_at: string | null;
 }
 interface OrderRow { id: string; order_number: string; client_id: string; status: string; total_amount: number | null; created_at: string; product_summary: string | null }
 interface MsgRow { id: string; client_id: string; type: string; status: string; message: string; created_at: string }
@@ -33,6 +42,12 @@ const isActive = (s: string) => s !== "delivered" && s !== "cancelled";
 const lc = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
 
 export default function ClientsPage() {
+  const { isAdmin, can, user } = useAuth();
+  const { toast } = useToast();
+  const confirm = useConfirm();
+  const [editing, setEditing] = useState<Profile | null>(null);
+  const [removing, setRemoving] = useState<Profile | null>(null);
+  const [showRemoved, setShowRemoved] = useState(false);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [clientIds, setClientIds] = useState<Set<string>>(new Set());
   const [orders, setOrders] = useState<OrderRow[]>([]);
@@ -44,7 +59,7 @@ export default function ClientsPage() {
   const [sort, setSort] = useState<Sort>("name");
   const [openId, setOpenId] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = () => {
     (async () => {
       setLoading(true);
       const [p, r, o, m, q, cp] = await Promise.all([
@@ -63,12 +78,19 @@ export default function ClientsPage() {
       setPays((cp.data ?? []) as PayRow[]);
       setLoading(false);
     })();
-  }, []);
+  };
+  useEffect(load, []);
+
+  const restore = async (p: Profile) => {
+    if (!(await confirm({ title: `Restore ${p.full_name ?? "this client"}?`, description: "They can sign in again.", confirmLabel: "Restore" }))) return;
+    try { await restoreUser(p.id); toast({ title: "Account restored" }); load(); }
+    catch (err) { toast({ title: "Could not restore", description: (err as Error).message, variant: "destructive" }); }
+  };
 
   const rows = useMemo(() => {
     const needle = lc(search);
     return profiles
-      .filter((p) => clientIds.has(p.id))
+      .filter((p) => clientIds.has(p.id) && (showRemoved || !p.deactivated_at))
       .map((p) => {
         const mine = orders.filter((o) => o.client_id === p.id);
         const dates = [
@@ -83,7 +105,8 @@ export default function ClientsPage() {
         sort === "active" ? b.active - a.active || lc(a.p.full_name).localeCompare(lc(b.p.full_name))
         : sort === "recent" ? (b.last ?? "").localeCompare(a.last ?? "")
         : lc(a.p.full_name || "~").localeCompare(lc(b.p.full_name || "~")));
-  }, [profiles, clientIds, orders, msgs, pays, search, sort]);
+  }, [profiles, clientIds, orders, msgs, pays, search, sort, showRemoved]);
+  const removedCount = profiles.filter((p) => clientIds.has(p.id) && p.deactivated_at).length;
 
   const total = clientIds.size;
   const open = profiles.find((p) => p.id === openId) ?? null;
@@ -109,6 +132,12 @@ export default function ClientsPage() {
                 {(Object.keys(SORT_LABEL) as Sort[]).map((k) => <SelectItem key={k} value={k}>{SORT_LABEL[k]}</SelectItem>)}
               </SelectContent>
             </Select>
+            {isAdmin && removedCount > 0 && (
+              <label className="flex items-center gap-2 text-sm text-muted-foreground whitespace-nowrap">
+                <Checkbox checked={showRemoved} onCheckedChange={(c) => setShowRemoved(c === true)} aria-label="Show removed" />
+                Show removed ({removedCount})
+              </label>
+            )}
           </TableToolbar>
 
           {rows.length === 0 ? (
@@ -123,14 +152,17 @@ export default function ClientsPage() {
                     <TableHead>Account</TableHead>
                     <TableHead className="text-right">Active orders</TableHead>
                     <TableHead>Last activity</TableHead>
-                    <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
+                    <TableHead className="w-px"><span className="sr-only">Actions</span></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {rows.map(({ p, active, last }) => (
-                    <TableRow key={p.id} className="cursor-pointer" onClick={() => setOpenId(p.id)}>
+                  {rows.map(({ p, active, last }) => {
+                    const reach = { isAdmin, can, callerId: user?.id, targetId: p.id, targetRoles: ["client"] };
+                    const removed = !!p.deactivated_at;
+                    return (
+                    <TableRow key={p.id} className={`cursor-pointer ${removed ? "opacity-60" : ""}`} onClick={() => setOpenId(p.id)}>
                       <TableCell className="py-2">
-                        <div className="font-medium text-foreground">{p.full_name ?? "Unnamed client"}</div>
+                        <div className="font-medium text-foreground">{p.full_name ?? "Unnamed client"}{removed && <StatusBadge tone="danger" className="ml-2">Removed</StatusBadge>}</div>
                         <div className="text-xs text-muted-foreground">{p.company || "No company"}</div>
                       </TableCell>
                       <TableCell className="py-2 text-sm">{p.email || p.phone || "No contact"}</TableCell>
@@ -138,18 +170,33 @@ export default function ClientsPage() {
                       <TableCell className="py-2 text-right tabular-nums">{active}</TableCell>
                       <TableCell className="py-2 whitespace-nowrap text-sm">{fmtDate(last)}</TableCell>
                       <TableCell className="py-2" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1">
                         <Button variant="ghost" size="sm" onClick={() => setOpenId(p.id)} aria-label={`View ${p.full_name ?? "client"}`}>
                           <Eye /> View
                         </Button>
+                        {!removed && canEditContact(reach) && (
+                          <Button variant="ghost" size="sm" onClick={() => setEditing(p)} aria-label={`Edit details of ${p.full_name ?? "client"}`}><Pencil /> Details</Button>
+                        )}
+                        {!removed && canRemoveUser(reach) && (
+                          <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setRemoving(p)} aria-label={`Remove ${p.full_name ?? "client"}`}><UserX /> Remove</Button>
+                        )}
+                        {removed && canRemoveUser(reach) && (
+                          <Button variant="outline" size="sm" onClick={() => restore(p)}><UserCheck /> Restore</Button>
+                        )}
+                        </div>
                       </TableCell>
                     </TableRow>
-                  ))}
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>
           )}
         </>
       )}
+
+      {editing && <EditContactDialog person={editing} onClose={() => setEditing(null)} onSaved={load} />}
+      {removing && <RemoveUserDialog person={removing} onDone={load} onClose={() => setRemoving(null)} />}
 
       <Sheet open={!!open} onOpenChange={(o) => !o && setOpenId(null)}>
         <SheetContent className="w-full sm:max-w-xl overflow-y-auto">

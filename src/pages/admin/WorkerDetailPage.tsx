@@ -1,7 +1,7 @@
 import { mergeDepartmentSkills } from "@/lib/workerSkills";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Briefcase, HardHat, Loader2, Shield, User as UserIcon, Wrench } from "lucide-react";
+import { ArrowLeft, Briefcase, HardHat, Loader2, Pencil, Shield, User as UserIcon, UserCheck, UserX, Wrench } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,10 @@ import { StatusBadge } from "@/components/admin/StatusBadge";
 import { DEPARTMENT_LABELS, deleteDepartmentEntryAndRestock, entryPieces, type Department, type EntryStage } from "@/lib/departmentEntries";
 import DepartmentEntryDetailDialog, { type DepartmentEntryDetail } from "@/components/factory/DepartmentEntryDetailDialog";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
+import { canEditContact, canRemoveUser } from "@/lib/userReach";
+import { restoreUser } from "@/lib/userManagement";
+import EditContactDialog from "@/components/users/EditContactDialog";
+import RemoveUserDialog from "@/components/users/RemoveUserDialog";
 
 type AppRole = "admin" | "staff" | "client" | "worker" | "manager";
 
@@ -32,6 +36,7 @@ interface Profile {
   default_piece_rate: number | null;
   skills: string[] | null;
   employee_id: string | null;
+  deactivated_at: string | null;
   department: "accessories" | "cutting" | "sticker" | "printing" | "embroidery" | "quality" | "stitching" | "button_ops" | "clipping" | "press" | "quality_final" | "packing" | null;
 }
 
@@ -62,6 +67,8 @@ export default function WorkerDetailPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<Profile | null>(null);
+  const [contactOpen, setContactOpen] = useState(false);
+  const [removeOpen, setRemoveOpen] = useState(false);
   const [detailEntry, setDetailEntry] = useState<DepartmentEntryDetail | null>(null);
 
   useDocumentTitle(
@@ -175,6 +182,12 @@ export default function WorkerDetailPage() {
     load();
   };
 
+  const restore = async () => {
+    if (!id || !(await confirm({ title: `Restore ${profile?.full_name ?? "this person"}?`, description: "They can sign in again and show up in lists and pickers.", confirmLabel: "Restore" }))) return;
+    try { await restoreUser(id); toast({ title: "Account restored" }); load(); }
+    catch (err) { toast({ title: "Could not restore", description: (err as Error).message, variant: "destructive" }); }
+  };
+
   const nextEmployeeId = () => {
     const match = profile?.employee_id?.match(/^EN-(\d+)$/i);
     return match ? profile!.employee_id! : "EN-001";
@@ -249,6 +262,7 @@ export default function WorkerDetailPage() {
               ) : (
                 <StatusBadge tone="success">Permanent Monthly</StatusBadge>
               )}
+              {profile.deactivated_at && <StatusBadge tone="danger">Removed</StatusBadge>}
               {hasAdmin && <StatusBadge tone="info">Admin</StatusBadge>}
               {hasManager && <StatusBadge tone="info">Manager</StatusBadge>}
               {hasWorker && <StatusBadge tone="neutral">Worker</StatusBadge>}
@@ -265,7 +279,13 @@ export default function WorkerDetailPage() {
 
           {(isAdmin || can("employees.update")) && (
             <div className="flex flex-wrap gap-2 items-center">
-              {!hasAdmin && can("employees.update") && (
+              {!profile.deactivated_at && canEditContact({ isAdmin, can, callerId: user?.id, targetId: profile.id, targetRoles: roles }) && (
+                <Button size="sm" variant="outline" onClick={() => setContactOpen(true)}><Pencil className="w-3.5 h-3.5 mr-1" /> Edit details</Button>
+              )}
+              {canRemoveUser({ isAdmin, callerId: user?.id, targetId: profile.id, targetRoles: roles }) && (profile.deactivated_at
+                ? <Button size="sm" variant="outline" onClick={restore}><UserCheck className="w-3.5 h-3.5 mr-1" /> Restore</Button>
+                : <Button size="sm" variant="outline" className="text-destructive" onClick={() => setRemoveOpen(true)}><UserX className="w-3.5 h-3.5 mr-1" /> Remove account</Button>)}
+              {!hasAdmin && !profile.deactivated_at && can("employees.update") && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -325,6 +345,9 @@ export default function WorkerDetailPage() {
           )}
         </CardContent>
       </Card>
+
+      {contactOpen && <EditContactDialog person={profile} onClose={() => setContactOpen(false)} onSaved={load} />}
+      {removeOpen && <RemoveUserDialog person={profile} onClose={() => setRemoveOpen(false)} onDone={load} />}
 
       <DepartmentEntryDetailDialog entry={detailEntry} onClose={() => setDetailEntry(null)} onDelete={can("employees.delete") ? deleteEntry : undefined} />
 

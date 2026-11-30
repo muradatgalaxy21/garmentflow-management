@@ -1538,6 +1538,8 @@ export type Database = {
           client_activated: boolean
           company: string | null
           created_at: string
+          deactivated_at: string | null
+          deactivated_by: string | null
           department: string | null
           email: string | null
           employee_id: string | null
@@ -1552,6 +1554,8 @@ export type Database = {
           client_activated?: boolean
           company?: string | null
           created_at?: string
+          deactivated_at?: string | null
+          deactivated_by?: string | null
           department?: string | null
           email?: string | null
           employee_id?: string | null
@@ -1566,6 +1570,8 @@ export type Database = {
           client_activated?: boolean
           company?: string | null
           created_at?: string
+          deactivated_at?: string | null
+          deactivated_by?: string | null
           department?: string | null
           email?: string | null
           employee_id?: string | null

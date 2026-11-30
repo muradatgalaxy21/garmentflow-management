@@ -66,7 +66,7 @@ export default function ManagerEntryPage() {
       setBatches((b as unknown as BatchOpt[]) ?? []);
       const ids = (roles ?? []).map((r) => r.user_id);
       if (ids.length) {
-        const { data: p } = await supabase.from("profiles").select("id, full_name, employee_id, department, sub_department").in("id", ids).order("full_name");
+        const { data: p } = await supabase.from("profiles").select("id, full_name, employee_id, department, sub_department").in("id", ids).is("deactivated_at", null).order("full_name");
         setWorkers((p as WorkerOpt[]) ?? []);
       }
     })();
