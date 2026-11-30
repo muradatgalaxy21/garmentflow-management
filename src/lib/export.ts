@@ -1,6 +1,5 @@
 // Client-side exports: CSV (opens in Excel, BOM so Urdu/PKR text survives) and a
 // print window the browser can save as PDF. No dependency.
-import { fetchPublicAppSettings } from "@/lib/settings";
 
 export type Cell = string | number;
 
@@ -32,7 +31,8 @@ export async function printTable(title: string, subtitle: string, rows: Cell[][]
   const w = window.open("", "_blank");
   if (!w) return;
   // window.open must stay synchronous (popup blockers); the lookup happens after.
-  const org = await fetchPublicAppSettings().catch(() => null);
+  // Lazy import keeps this module free of the Supabase client (pure helpers like csvCell are unit-tested).
+  const org = await import("@/lib/settings").then((m) => m.fetchPublicAppSettings()).catch(() => null);
   const company = org?.company_name || "En En Garments";
   const logo = org?.logo_url ? `<img src="${esc(org.logo_url)}" alt="" style="height:40px;margin-right:12px">` : "";
   const num = (v: Cell) => (typeof v === "number" ? ' class="n"' : "");

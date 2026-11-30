@@ -70,7 +70,7 @@ export default function AccountSecurityCard() {
       );
       if (error) throw error;
       form.reset();
-      toast({ title: "Check your inbox", description: `Confirm the change from the link sent to ${parsed.data}.` });
+      toast({ title: "Check both inboxes", description: `Click the confirm link sent to ${parsed.data}. If one also arrives at ${user.email}, click that too. The change applies only after that.` });
     } catch (err) {
       fail(err);
     } finally {
@@ -111,7 +111,7 @@ export default function AccountSecurityCard() {
             <Label htmlFor="email_current_password">Current password</Label>
             <Input id="email_current_password" name="email_current_password" type="password" autoComplete="current-password" required />
           </div>
-          <p className="text-sm text-muted-foreground">We send a confirmation link to the new address. Your email changes only after you click it.</p>
+          <p className="text-sm text-muted-foreground">We email a confirmation link to the new address (and, for security, usually to your current one too). Your email changes only after every link is clicked.</p>
           <Button type="submit" variant="outline" disabled={busy !== null}>{busy === "email" ? "Sending…" : "Change email"}</Button>
         </form>
       </CardContent>

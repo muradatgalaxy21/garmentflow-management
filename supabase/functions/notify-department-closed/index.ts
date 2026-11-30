@@ -22,7 +22,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { sendEmail } from "../_shared/email.ts";
-import { emailFooter, loadOrgSettings } from "../_shared/app-settings.ts";
+import { emailFooter, escapeHtml, loadOrgSettings } from "../_shared/app-settings.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -76,10 +76,10 @@ serve(async (req: Request) => {
 
     const { data: roleRows } = await admin.from("user_roles").select("user_id").in("role", ["admin", "manager"]);
     const userIds = [...new Set((roleRows ?? []).map((r) => r.user_id))];
-    const { data: profileRows } = await admin.from("profiles").select("email").in("id", userIds);
+    const { data: profileRows } = await admin.from("profiles").select("email").in("id", userIds).is("deactivated_at", null);
     const emails = [...new Set((profileRows ?? []).map((p) => p.email).filter(Boolean))];
     for (const to of emails) {
-      await sendEmail(to as string, `[${org.company_name}] ${title}`, `<p>${message}</p>${emailFooter(org.company_name)}`);
+      await sendEmail(to as string, `[${org.company_name}] ${String(title).replace(/[\r\n]+/g, " ")}`, `<p>${escapeHtml(String(message))}</p>${emailFooter(org.company_name)}`);
     }
 
     return new Response(JSON.stringify({ ok: true, notified: emails.length }), {

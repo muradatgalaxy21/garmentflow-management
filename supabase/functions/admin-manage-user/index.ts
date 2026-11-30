@@ -4,8 +4,8 @@
 // Every check happens here (service role inside); the browser only sends
 // the request. Reach (plans/04e-user-management.md):
 //   admin              edits workers/staff/managers/clients, never other admins or self
-//   employees.update   edits workers/staff/managers (not admins, clients, self)
-//   clients.update     edits clients
+//   employees.update   edits workers/staff/managers (not admins, clients, self): name only,
+//   clients.update     edits clients: name only (login email/phone are admin only)
 //   deactivate/restore admin only; deactivate also needs the owner passcode
 // ---------------------------------------------------------------
 
@@ -72,16 +72,17 @@ serve(async (req: Request) => {
       if (authPhone && newPhone && newPhone !== authPhone) { attrs.phone = newPhone; attrs.phone_confirm = true; }
       if (authPhone && !newPhone) return json({ error: "A phone login cannot be left blank" }, 400);
 
-      // Privilege escalation guard: changing a login email/phone lets the caller reset that
-      // account's password. A non-admin may not do that to staff/managers, whose permissions
-      // can exceed their own. Name (and contact-only fields) stay allowed.
-      if (!isAdmin && (roles.includes("staff") || roles.includes("manager")) && (attrs.email || attrs.phone)) {
-        return json({ error: "Only an admin can change the login email or phone of staff and managers" }, 403);
+      // Takeover guard: changing a login email/phone lets the caller reset that account's
+      // password or receive its SMS code. Only an admin may do that, for anyone.
+      // Non-admins with the edit permission keep name (and contact-only phone) edits.
+      if (!isAdmin && (attrs.email || attrs.phone)) {
+        return json({ error: "Only an admin can change someone's login email or phone" }, 403);
       }
 
       // Friendly duplicate check on the profile copy (auth enforces the real rule below).
       if (newEmail) {
-        const { data: dup } = await admin.from("profiles").select("id").ilike("email", newEmail).neq("id", userId).limit(1);
+        // Escape ILIKE wildcards (_ % \) so this is an exact, case-insensitive match.
+        const { data: dup } = await admin.from("profiles").select("id").ilike("email", newEmail.replace(/[\\%_]/g, "\\$&")).neq("id", userId).limit(1);
         if (dup?.length) return json({ error: "That email is already used by another account" }, 409);
       }
       if (newPhone) {

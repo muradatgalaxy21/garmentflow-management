@@ -38,7 +38,9 @@
     "verifyCode": "Tasdeeq karein",
     "resendIn": "Dobara code bhejein",
     "resend": "Code dobara bhejein",
-    "changeNumber": "Number tabdeel karein"
+    "changeNumber": "Number tabdeel karein",
+    "accountRemoved": "Aap ka account hata diya gaya hai. En En Garments se rabta karein.",
+    "backToSignIn": "Sign in par wapas jayen"
   },
   "factory": {
     "title": "En En Garments",

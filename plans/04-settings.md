@@ -10,7 +10,7 @@ Decided with the owner on 2026-11-30. Every profile (admin, staff, manager, work
 | Admin org sections | All four: Company & branding, Notifications & email, Security & access, Factory defaults. |
 | Worker phone | Workers cannot change their own phone (it is their login). Shown read-only, "ask admin". |
 | Email+password accounts (client, staff, manager, admin) | Can change own password and own email. Both need the current password; email change needs the confirm link. |
-| Admin edits people | Admin can edit name / email / phone of workers, staff, managers and clients. Holders of `employees.update` may also edit workers/staff/managers; `clients.update` may edit clients (same reach as today's profile RLS). Never other admins. |
+| Admin edits people | Admin can edit name / email / phone of workers, staff, managers and clients. Holders of `employees.update` may rename workers/staff/managers and `clients.update` may rename clients, but only admin changes a login email/phone (review fix 2026-11-30, takeover guard). Never other admins. |
 | Removing an account | **Deactivate, keep history**: login blocked, hidden from lists and pickers, name stays on past entries and payroll, can be restored. Admin only. Needs a 6-digit passcode emailed to the fixed **owner email** (`app_settings.owner_email`). |
 | Owner email | Seeded from the existing admin-signup approver address. Changing it needs a code sent to the *current* owner email. Never writable from the browser (trigger `guard_app_settings`). |
 | Environments | Build and verify on **Test** (`sngupbpnojvvgvqarcgc`) only. Live is a separate, explicit step after the final PR. |

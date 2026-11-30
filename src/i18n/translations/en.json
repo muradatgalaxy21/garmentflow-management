@@ -38,7 +38,9 @@
     "verifyCode": "Verify & Continue",
     "resendIn": "Resend code in",
     "resend": "Resend code",
-    "changeNumber": "Change number"
+    "changeNumber": "Change number",
+    "accountRemoved": "Your account was removed. Contact En En Garments.",
+    "backToSignIn": "Back to sign in"
   },
   "factory": {
     "title": "En En Garments",

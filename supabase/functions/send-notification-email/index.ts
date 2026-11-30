@@ -44,7 +44,8 @@ serve(async (req: Request) => {
       }
     }
 
-    const { data: profile } = await admin.from("profiles").select("email").eq("id", n.user_id).maybeSingle();
+    const { data: profile } = await admin.from("profiles").select("email, deactivated_at").eq("id", n.user_id).maybeSingle();
+    if (profile?.deactivated_at) return json({ ok: true, skipped: "account removed" });
     let to = profile?.email as string | null | undefined;
     if (!to) to = (await admin.auth.admin.getUserById(n.user_id)).data.user?.email;
     if (!to) return json({ ok: true, skipped: "no email" });

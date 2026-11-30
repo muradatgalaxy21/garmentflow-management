@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 
 /** Email on/off + per-kind mute. The in-app bell is unaffected; permission_change is always emailed. */
 export default function NotificationsCard() {
-  const { user, can } = useAuth();
+  const { user } = useAuth();
   const { toast } = useToast();
   const [s, setS] = useState<UserSettings | null>(null);
 
@@ -17,10 +17,10 @@ export default function NotificationsCard() {
     fetchMySettings(user.id).then(setS).catch(() => setS(DEFAULT_USER_SETTINGS));
   }, [user]);
 
-  // Only the kinds this person can actually receive.
+  // Every admin, manager and staff user receives these (alert_new_request), whatever their permissions.
   const kinds = [
-    ...(can("rfqs.view") ? [{ kind: "new_rfq", label: "New RFQ" }] : []),
-    ...(can("orders.view") ? [{ kind: "new_order", label: "New order" }] : []),
+    { kind: "new_rfq", label: "New RFQ" },
+    { kind: "new_order", label: "New order" },
   ];
 
   const save = async (patch: Partial<UserSettings>) => {

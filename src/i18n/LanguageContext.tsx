@@ -108,9 +108,10 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
           setExplicitLanguage(s.language);
           try { localStorage.setItem(STORAGE_LANG_KEY, s.language); } catch { /* ignore */ }
         } else {
-          // No saved choice: drop any stale local cache so the org default applies.
-          setExplicitLanguage(null);
-          try { localStorage.removeItem(STORAGE_LANG_KEY); } catch { /* ignore */ }
+          // No saved choice yet: keep one picked before signing in and save it to the account.
+          // (The cache is cleared on sign-out, so it can't be the previous user's.)
+          const local = getStoredLanguage();
+          if (local) saveMySettings(userId, { language: local }).catch(() => {});
         }
         setTextSizeState(s.text_size);
         try { localStorage.setItem(STORAGE_SIZE_KEY, s.text_size); } catch { /* ignore */ }
