@@ -15,6 +15,8 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { sendEmail } from "../_shared/email.ts";
+import { emailFooter, escapeHtml, loadOrgSettings } from "../_shared/app-settings.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -60,6 +62,26 @@ serve(async (req: Request) => {
         status: 403,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    // {send:true} (Settings > Organization > Notifications "Send now"): admin only, and only
+    // when the daily summary is switched on with at least one recipient.
+    const wantsSend = (await req.json().catch(() => null))?.send === true;
+    const org = await loadOrgSettings(supabase);
+    if (wantsSend) {
+      const refuse = !roles.includes("admin")
+        ? "Only an admin can send the summary email."
+        : !org.daily_summary_enabled
+        ? "The daily summary email is switched off in Settings."
+        : org.daily_summary_recipients.length === 0
+        ? "Add at least one recipient in Settings first."
+        : null;
+      if (refuse) {
+        return new Response(JSON.stringify({ error: refuse }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
     }
 
     // 2. Calculate today's date range (UTC)
@@ -129,10 +151,28 @@ serve(async (req: Request) => {
       phaseBreakdown,
     };
 
-    // 8. Return the summary as JSON
-    //    In a future iteration, this function can also send
-    //    the summary via email using Resend/SendGrid
-    return new Response(JSON.stringify(summary, null, 2), {
+    // 8. Optionally email it, then return the summary as JSON
+    let emailed = 0;
+    let emailSent = false;
+    if (wantsSend) {
+      const rows = Object.entries(phaseBreakdown)
+        .map(([p, v]) => `<tr><td>${escapeHtml(p)}</td><td>${v.completed}</td><td>${v.wasted}</td><td>${v.entries}</td></tr>`)
+        .join("");
+      const html =
+        `<h2>${escapeHtml(org.company_name)} — daily summary ${summary.date}</h2>` +
+        `<p>Pieces completed: <b>${summary.totalPiecesCompleted}</b> · wasted: <b>${summary.totalPiecesWasted}</b> (${summary.wastePercentage})<br>` +
+        `Batches worked on: <b>${summary.uniqueBatchesWorkedOn}</b> · batches completed today: <b>${summary.batchesCompletedToday}</b> · entries: <b>${summary.totalEntries}</b></p>` +
+        (rows
+          ? `<table cellpadding="6" border="1" style="border-collapse:collapse"><tr><th>Department</th><th>Completed</th><th>Wasted</th><th>Entries</th></tr>${rows}</table>`
+          : "<p>No work was logged today.</p>") +
+        emailFooter(org.company_name);
+      for (const to of org.daily_summary_recipients) {
+        const r = await sendEmail(to, `[${org.company_name}] Daily summary ${summary.date}`, html);
+        emailed += 1;
+        emailSent = r.sent || emailSent;
+      }
+    }
+    return new Response(JSON.stringify(wantsSend ? { ...summary, emailed, emailSent } : summary, null, 2), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
       status: 200,
     });

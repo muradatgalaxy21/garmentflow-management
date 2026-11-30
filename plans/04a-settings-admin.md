@@ -38,3 +38,12 @@ Admin › Settings › **Organization** tab (`src/components/settings/admin/Admi
 - Each toggle demonstrably changes behaviour on Test.
 
 ## Status log
+
+## 2026-11-30 16:00
+Built all four sections in `AdminOrgSettings.tsx`; each card saves its own fields and shows "Last changed by".
+- Migration `20261130010000_admin_org_settings.sql` applied to Test (idempotent; no `schema_migrations` row inserted, so `db push` will re-run it harmlessly): `branding` bucket + admin-only write policies, `alert_new_request()` honours `notify_new_rfq` / `notify_new_order`, RPCs `admin_accounts()` (admin only) and `low_stock_default()`.
+- Edge functions changed (**not deployed to Test**, no deploy permission in this session): `send-notification-email` (per-user prefs, `permission_change` always sent; company in subject/footer), `issue-client-code` (expiry default from settings), `notify-department-closed` (skips "Department Closed" alerts when off), `daily-summary` (`{send:true}`, admin only, needs toggle on + recipients), `staff-assistant` (refuses with a reply when off), `admin-request-code` (code goes to `owner_email`). New `_shared/app-settings.ts` loads settings with fallbacks, so deploying before the migration is safe.
+- App: `AdminLayout` hides Staff Helper when off; `InventoryPage` pre-fills reorder level; batch QR print and `printTable` (finance/CSV print header) show company name + logo.
+- Verified on Test: `node scripts/verify-app-settings.cjs` (22 checks pass: non-admin blocked, owner_email immutable, bucket rules, RFQ toggle gates alert); browser desktop + 375px render, no overflow; Staff Helper toggle hides/shows Help button.
+- Files outside the ownership row that I touched because the spec needs them: `src/lib/export.ts`, `supabase/functions/admin-request-code`, `_shared/app-settings.ts` (new), `types.ts` (hand-added 2 RPCs).
+- Not done: From *name* of emails (needs `_shared/email.ts`, unowned); Factory layout still shows Help button when off (FactoryLayout is worktree C; the function refuses anyway); daily summary is manual only (no scheduler); edge-function behaviour untested until deployed; "Department closed" email path needs the dashboard webhook to exist.

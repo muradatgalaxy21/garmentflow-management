@@ -43,6 +43,7 @@ import {
   type BatchStateKey, type BlockReason, type DeptRow, type DueFilter,
 } from "@/lib/batchState";
 import { z } from "zod";
+import { fetchPublicAppSettings } from "@/lib/settings";
 
 const batchSchema = z.object({
   order_id: z.string().uuid("Select an order"),
@@ -364,13 +365,18 @@ export default function BatchManagementPage() {
     }
   };
 
-  const printQrCards = () => {
+  const printQrCards = async () => {
     if (!qrCanvasRef.current || !qrBatch) return;
     const dataUrl = qrCanvasRef.current.toDataURL("image/png");
     const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
     const identity = escapeHtml(batchIdentity(qrBatch));
     const printWindow = window.open("", "_blank");
     if (printWindow) {
+      // Company name + logo from Settings > Organization (opened first so the popup isn't blocked).
+      const org = await fetchPublicAppSettings().catch(() => null);
+      const brand = org
+        ? `<div class="brand">${org.logo_url ? `<img class="logo" src="${escapeHtml(org.logo_url)}" alt="" />` : ""}<span>${escapeHtml(org.company_name)}</span></div>`
+        : "";
       printWindow.document.write(`
         <html><head><title>Batch QR Cards - ${qrBatch.style_number}</title>
         <style>
@@ -380,16 +386,20 @@ export default function BatchManagementPage() {
           h2{margin:0;font-size:22px;}
           h3{margin:5px 0 15px 0;font-size:16px;color:#475569;}
           img{width:220px;height:220px;}
+          .brand{display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:14px;margin-bottom:10px;color:#334155;}
+          img.logo{width:auto;height:28px;}
           .code{font-family:monospace;font-weight:bold;font-size:12px;margin-top:10px;word-break:break-all;}
         </style></head>
         <body>
           <div class="card">
+            ${brand}
             <h2>🟢 BATCH START LABEL</h2>
             <h3>${identity}</h3>
             <img src="${dataUrl}" />
             <p class="code">${qrBatch.qr_code_hash}</p>
           </div>
           <div class="card end">
+            ${brand}
             <h2>🔴 BATCH END LABEL</h2>
             <h3>${identity}</h3>
             <img src="${dataUrl}" />

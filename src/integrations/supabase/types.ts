@@ -2303,6 +2303,16 @@ export type Database = {
         Args: { _expected_modified_at: string; _id: string; _table: string }
         Returns: undefined
       }
+      admin_accounts: {
+        Args: never
+        Returns: {
+          email: string | null
+          full_name: string | null
+          last_sign_in_at: string | null
+          user_id: string
+        }[]
+      }
+      low_stock_default: { Args: never; Returns: number }
       public_app_settings: {
         Args: never
         Returns: {
