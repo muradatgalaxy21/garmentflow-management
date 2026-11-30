@@ -34,8 +34,9 @@ export async function authenticate(req: Request): Promise<
   const { data: { user } } = token ? await admin.auth.getUser(token) : { data: { user: null } };
   if (!user) return { ok: false, res: json({ error: "Not authenticated" }, 401) };
   // A removed account's access token can outlive the ban (up to its expiry): refuse it here.
-  const { data: prof } = await admin.from("profiles").select("deactivated_at").eq("id", user.id).maybeSingle();
-  if (prof?.deactivated_at) return { ok: false, res: json({ error: "Account removed" }, 403) };
+  const { data: prof, error: profErr } = await admin.from("profiles").select("deactivated_at").eq("id", user.id).maybeSingle();
+  // Fail closed: a failed lookup or a missing profile is a denial.
+  if (profErr || !prof || prof.deactivated_at) return { ok: false, res: json({ error: "Account removed" }, 403) };
   const { data: isAdmin } = await admin.rpc("has_role", { _user_id: user.id, _role: "admin" });
   return { ok: true, admin, callerId: user.id, isAdmin: !!isAdmin };
 }
