@@ -25,19 +25,21 @@ const EXACT_ROUTE_TITLES: Record<string, string> = {
   "/admin/dispatch": "Dispatch & Shipping - Admin Portal - En En Garments",
   "/admin/clients": "Clients Directory - Admin Portal - En En Garments",
   "/admin/employees": "Employees & Staff - Admin Portal - En En Garments",
+  "/admin/settings": "Settings - Admin Portal - En En Garments",
 
   // Client Portal
   "/client-portal": "Overview - Client Portal - En En Garments",
   "/client-portal/orders": "My Orders - Client Portal - En En Garments",
   "/client-portal/direct-order": "Place Direct Order - Client Portal - En En Garments",
   "/client-portal/inbox": "Inbox - Client Portal - En En Garments",
-  "/client-portal/profile": "My Profile - Client Portal - En En Garments",
+  "/client-portal/settings": "Settings - Client Portal - En En Garments",
 
   // Worker Side (Roman Urdu)
   "/factory": "Dashboard - Karkhana Floor - En En Garments",
   "/factory/log": "Kaam Ka Indraj - Karkhana Floor - En En Garments",
   "/factory/my-work": "Mera Kaam - Karkhana Floor - En En Garments",
   "/factory/inbox": "Inbox - Karkhana Floor - En En Garments",
+  "/factory/settings": "Settings - Karkhana Floor - En En Garments",
   "/factory/restock-accessory": "Saman Mangwayen - Karkhana Floor - En En Garments",
 };
 

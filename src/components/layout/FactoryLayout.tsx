@@ -11,9 +11,13 @@ import FactoryLanguageSwitcher from "@/components/i18n/FactoryLanguageSwitcher";
 import StaffAssistant from "@/components/StaffAssistant";
 import { GarmentLogo } from "@/components/ui/GarmentLogo";
 import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "@tanstack/react-query";
+import { fetchPublicAppSettings } from "@/lib/settings";
 
 export default function FactoryLayout() {
   const { user, loading, signOut } = useAuth();
+  // Same Staff Helper switch as AdminLayout (Settings > Organization > Factory defaults).
+  const { data: appSettings } = useQuery({ queryKey: ["public-app-settings"], queryFn: fetchPublicAppSettings, enabled: !!user, staleTime: 60_000 });
   const { isRtl, textSize } = useLanguage();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -246,7 +250,7 @@ export default function FactoryLayout() {
         </div>
       </nav>
       {/* Sits above the bottom nav */}
-      <StaffAssistant bottomOffset="5.5rem" />
+      {appSettings?.staff_helper_enabled !== false && <StaffAssistant bottomOffset="5.5rem" />}
     </div>
   );
 }
