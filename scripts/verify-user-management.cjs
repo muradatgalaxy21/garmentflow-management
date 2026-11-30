@@ -16,6 +16,7 @@ const ok = (cond, msg) => { console.log((cond ? "PASS " : "FAIL ") + msg); if (!
 const PW = "Verify-" + crypto.randomBytes(6).toString("hex");
 const tag = Date.now().toString(36);
 const made = [];
+let realOwner = null;
 
 async function login(email, password) {
   const c = createClient(URL, ANON, { auth: { persistSession: false } });
@@ -192,15 +193,18 @@ async function issue(by, purpose, target, code) {
     if (cur.error || !cur.data) {
       console.log("SKIP owner email checks: app_settings missing on this project");
     } else {
-      const original = cur.data.owner_email;
+      const original = cur.data.owner_email; realOwner = original;
+      // Alerts go to Resend's sink inbox during the run so the real owner is never emailed; restored in finally.
+      const sink = "delivered@resend.dev";
+      await svc.from("app_settings").update({ owner_email: sink }).eq("id", true);
       const direct = await admin.from("app_settings").update({ owner_email: `um-direct-${tag}@mock.enen.test` }).eq("id", true);
-      ok((await svc.from("app_settings").select("owner_email").eq("id", true).single()).data.owner_email === original, "admin cannot write owner_email from the browser" + (direct.error ? " (rejected)" : " (ignored)"));
+      ok((await svc.from("app_settings").select("owner_email").eq("id", true).single()).data.owner_email === sink, "admin cannot write owner_email from the browser" + (direct.error ? " (rejected)" : " (ignored)"));
       const newOwner = `um-owner-${tag}@mock.enen.test`;
       const conf = (code, as_ = admin) => res(as_.functions.invoke("owner-passcode", { body: { action: "confirm_owner_email", code, new_email: newOwner } }));
       await svc.from("owner_action_codes").delete().eq("requested_by", admin.uid);
       ok((await issue(admin.uid, "change_owner_email", newOwner, "135790")) === "ok", "owner-email code issued");
       r = await conf("000000");
-      ok(r.status === 403 && (await svc.from("app_settings").select("owner_email").eq("id", true).single()).data.owner_email === original, "wrong code does not change owner email");
+      ok(r.status === 403 && (await svc.from("app_settings").select("owner_email").eq("id", true).single()).data.owner_email === sink, "wrong code does not change owner email");
       r = await conf("135790", sE);
       ok(r.status === 403, "non-admin cannot confirm an owner email change");
       r = await conf("135790");
@@ -212,6 +216,7 @@ async function issue(by, purpose, target, code) {
     await svc.from("department_entries").delete().eq("batch_id", batch.id);
     await svc.from("production_batches").delete().eq("id", batch.id);
   } finally {
+    if (realOwner) await svc.from("app_settings").update({ owner_email: realOwner }).eq("id", true);
     await svc.from("owner_action_codes").delete().eq("requested_by", admin.uid);
     for (const id of made) await svc.auth.admin.deleteUser(id);
   }
