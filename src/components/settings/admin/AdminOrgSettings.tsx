@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import OwnerEmailCard from "@/components/settings/admin/OwnerEmailCard";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type Row = Tables<"app_settings">;
@@ -299,13 +300,7 @@ function SecurityCard({ row, stamp, save }: SectionProps) {
       <Field label="Client activation code expiry (days)" hint="Used when a code is issued without its own expiry. Applies to new codes only.">
         <Input type="number" min={1} max={90} className="w-28" value={days} onChange={(e) => setDays(e.target.value)} />
       </Field>
-      <div className="space-y-1">
-        <Label className="text-sm">Owner email</Label>
-        <p className="text-sm">{row.owner_email}</p>
-        <p className="text-xs text-muted-foreground">Receives admin-signup codes. Read-only here; changing it needs a code sent to this address.</p>
-        {/* SLOT: <OwnerEmailCard /> mounts here at integration (built in worktree E, plans/04e). */}
-        <div data-slot="owner-email-card" />
-      </div>
+      <OwnerEmailCard />
       <div className="space-y-2">
         <Label className="text-sm">Admin accounts</Label>
         {!admins ? (

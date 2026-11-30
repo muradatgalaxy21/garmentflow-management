@@ -92,6 +92,44 @@ export type Database = {
         }
         Relationships: []
       }
+      admin_notifications: {
+        Row: {
+          batch_id: string | null
+          created_at: string
+          id: string
+          is_read: boolean
+          message: string
+          title: string
+          type: string
+        }
+        Insert: {
+          batch_id?: string | null
+          created_at?: string
+          id?: string
+          is_read?: boolean
+          message: string
+          title: string
+          type: string
+        }
+        Update: {
+          batch_id?: string | null
+          created_at?: string
+          id?: string
+          is_read?: boolean
+          message?: string
+          title?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_notifications_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "production_batches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       app_settings: {
         Row: {
           client_code_expiry_days: number
@@ -157,44 +195,6 @@ export type Database = {
           updated_by?: string | null
         }
         Relationships: []
-      }
-      admin_notifications: {
-        Row: {
-          batch_id: string | null
-          created_at: string
-          id: string
-          is_read: boolean
-          message: string
-          title: string
-          type: string
-        }
-        Insert: {
-          batch_id?: string | null
-          created_at?: string
-          id?: string
-          is_read?: boolean
-          message: string
-          title: string
-          type: string
-        }
-        Update: {
-          batch_id?: string | null
-          created_at?: string
-          id?: string
-          is_read?: boolean
-          message?: string
-          title?: string
-          type?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "admin_notifications_batch_id_fkey"
-            columns: ["batch_id"]
-            isOneToOne: false
-            referencedRelation: "production_batches"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       assistant_usage: {
         Row: {
@@ -1387,6 +1387,42 @@ export type Database = {
         }
         Relationships: []
       }
+      owner_action_codes: {
+        Row: {
+          attempts: number
+          code_hash: string
+          created_at: string
+          expires_at: string
+          id: string
+          purpose: string
+          requested_by: string
+          target: string
+          used_at: string | null
+        }
+        Insert: {
+          attempts?: number
+          code_hash: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          purpose: string
+          requested_by: string
+          target: string
+          used_at?: string | null
+        }
+        Update: {
+          attempts?: number
+          code_hash?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          purpose?: string
+          requested_by?: string
+          target?: string
+          used_at?: string | null
+        }
+        Relationships: []
+      }
       permission_change_log: {
         Row: {
           changed_at: string
@@ -1668,33 +1704,6 @@ export type Database = {
         }
         Relationships: []
       }
-      user_settings: {
-        Row: {
-          email_notifications: boolean
-          language: string | null
-          muted_kinds: string[]
-          text_size: string
-          updated_at: string
-          user_id: string
-        }
-        Insert: {
-          email_notifications?: boolean
-          language?: string | null
-          muted_kinds?: string[]
-          text_size?: string
-          updated_at?: string
-          user_id: string
-        }
-        Update: {
-          email_notifications?: boolean
-          language?: string | null
-          muted_kinds?: string[]
-          text_size?: string
-          updated_at?: string
-          user_id?: string
-        }
-        Relationships: []
-      }
       user_permissions: {
         Row: {
           created_at: string
@@ -1733,6 +1742,33 @@ export type Database = {
           created_at?: string
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_settings: {
+        Row: {
+          email_notifications: boolean
+          language: string | null
+          muted_kinds: string[]
+          text_size: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          email_notifications?: boolean
+          language?: string | null
+          muted_kinds?: string[]
+          text_size?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          email_notifications?: boolean
+          language?: string | null
+          muted_kinds?: string[]
+          text_size?: string
+          updated_at?: string
           user_id?: string
         }
         Relationships: []
@@ -2196,6 +2232,15 @@ export type Database = {
       }
     }
     Functions: {
+      admin_accounts: {
+        Args: never
+        Returns: {
+          email: string
+          full_name: string
+          last_sign_in_at: string
+          user_id: string
+        }[]
+      }
       can_manage_pay_of: { Args: { _target: string }; Returns: boolean }
       can_worker_enter_phase: {
         Args: { _phase_id: string; _worker_id: string }
@@ -2209,6 +2254,14 @@ export type Database = {
       }
       close_period: {
         Args: { _month: string; _note?: string }
+        Returns: undefined
+      }
+      consume_owner_code: {
+        Args: { _by: string; _code: string; _purpose: string; _target: string }
+        Returns: string
+      }
+      deactivate_user_account: {
+        Args: { _by: string; _target: string }
         Returns: undefined
       }
       department_gate_blocker: {
@@ -2272,6 +2325,11 @@ export type Database = {
         Args: { _batch_id: string; _phase_id: string }
         Returns: boolean
       }
+      issue_owner_code: {
+        Args: { _by: string; _code: string; _purpose: string; _target: string }
+        Returns: string
+      }
+      low_stock_default: { Args: never; Returns: number }
       merge_dept_skills: {
         Args: { _dept: string; _skills: string[]; _sub: string }
         Returns: string[]
@@ -2295,6 +2353,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      owner_code_hash: {
+        Args: { _code: string; _id: string; _purpose: string; _target: string }
+        Returns: string
+      }
       pending_request_alerts: {
         Args: never
         Returns: {
@@ -2309,25 +2371,15 @@ export type Database = {
         Args: { _expected_modified_at: string; _id: string; _table: string }
         Returns: undefined
       }
-      admin_accounts: {
-        Args: never
-        Returns: {
-          email: string | null
-          full_name: string | null
-          last_sign_in_at: string | null
-          user_id: string
-        }[]
-      }
-      low_stock_default: { Args: never; Returns: number }
       public_app_settings: {
         Args: never
         Returns: {
-          company_address: string | null
-          company_email: string | null
+          company_address: string
+          company_email: string
           company_name: string
-          company_phone: string | null
+          company_phone: string
           default_worker_language: string
-          logo_url: string | null
+          logo_url: string
           staff_helper_enabled: boolean
         }[]
       }
@@ -2339,6 +2391,7 @@ export type Database = {
         Args: { _decision: string; _msg_id: string; _note?: string }
         Returns: undefined
       }
+      restore_user_account: { Args: { _target: string }; Returns: undefined }
       server_now: { Args: never; Returns: string }
       set_batch_paused: {
         Args: { _batch_id: string; _paused: boolean; _reason?: string }
