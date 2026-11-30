@@ -373,6 +373,27 @@
         "batchEndSubmitted": "بیچ کا اختتام جمع ہو گیا — ایڈمن کی تصدیق کا انتظار ہے۔",
         "errorConfirmingEnd": "بیچ کا اختتام تصدیق کرنے میں خرابی"
       }
+    },
+    "settings": {
+      "title": "ترتیبات",
+      "open": "ترتیبات",
+      "language": "زبان",
+      "languageHint": "اپنی زبان چنیں",
+      "textSize": "لکھائی کا سائز",
+      "normal": "عام",
+      "large": "بڑا",
+      "myDetails": "میری معلومات",
+      "name": "نام",
+      "employeeId": "ملازم نمبر",
+      "department": "شعبہ",
+      "subDepartment": "سیکشن",
+      "phone": "فون",
+      "askAdmin": "انہیں بدلنے کے لیے ایڈمن سے کہیں۔",
+      "signOut": "سائن آؤٹ",
+      "signOutConfirm": "اس فون سے سائن آؤٹ کریں؟",
+      "yesSignOut": "ہاں، سائن آؤٹ",
+      "saved": "محفوظ ہو گیا",
+      "saveError": "محفوظ نہیں ہوا۔ دوبارہ کوشش کریں۔"
     }
   }
 }

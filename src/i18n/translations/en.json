@@ -373,6 +373,27 @@
         "batchEndSubmitted": "Batch End Submitted — waiting on admin verification.",
         "errorConfirmingEnd": "Error confirming batch end"
       }
+    },
+    "settings": {
+      "title": "Settings",
+      "open": "Settings",
+      "language": "Language",
+      "languageHint": "Choose your language",
+      "textSize": "Text size",
+      "normal": "Normal",
+      "large": "Large",
+      "myDetails": "My details",
+      "name": "Name",
+      "employeeId": "Employee ID",
+      "department": "Department",
+      "subDepartment": "Section",
+      "phone": "Phone",
+      "askAdmin": "To change these, ask the admin.",
+      "signOut": "Sign out",
+      "signOutConfirm": "Sign out of this phone?",
+      "yesSignOut": "Yes, sign out",
+      "saved": "Saved",
+      "saveError": "Could not save. Try again."
     }
   }
 }

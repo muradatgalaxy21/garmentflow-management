@@ -29,3 +29,11 @@ Add a settings (gear) button to the `FactoryLayout` header. Do not add a 6th bot
 - 375px, Urdu RTL layout correct.
 
 ## Status log
+
+## 2026-11-30 15:30
+- Built: gear link in `FactoryLayout` header (no 6th nav item); `/factory/settings` with Language / Text size / My details (read-only) / Sign out (two-step confirm); strings in `factory.settings.*` for en/ur/roman-ur.
+- `LanguageContext`: tracks the signed-in user, loads `user_settings.language` + `text_size` and `public_app_settings().default_worker_language`. Order: saved choice > localStorage cache > org default (only on `/factory`) > `roman-ur`. `setLanguage` / `setTextSize` upsert to `user_settings` (best-effort, cache set first). Cache cleared on sign-out so a shared phone does not leak the last worker's choice. Admin routes stay English; signed-out pages unchanged.
+- Text size "Large": sets `<html>` font-size to 125% while the factory layout is mounted (rem-based sizes scale; a class on the layout root would not scale Tailwind rem sizes). Restored on leave.
+- Checks: `tsc --noEmit` clean, lint 0 errors on touched files, `npm test` 107/107.
+- **Blocker:** Test DB (`sngupbpnojvvgvqarcgc`) has no `user_settings` table and no `public_app_settings()` yet (foundation migration not applied; not applied here by rule). Until it is, the UI falls back to localStorage only; cross-device follow and org default are unverified.
+- **Blocker:** seeded worker `test-worker-mshcuuyy-1@example.test` gets "Invalid login credentials" on Test, so no browser check as a worker yet (375px / Urdu RTL pending).

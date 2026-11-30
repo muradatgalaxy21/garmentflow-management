@@ -373,6 +373,27 @@
         "batchEndSubmitted": "Batch ka ikhtitaam jama ho gaya — admin ki tasdeeq ka intezaar hai.",
         "errorConfirmingEnd": "Batch ka ikhtitaam tasdeeq karne mein khirabi"
       }
+    },
+    "settings": {
+      "title": "Settings",
+      "open": "Settings",
+      "language": "Zubaan",
+      "languageHint": "Apni zubaan chunein",
+      "textSize": "Likhai ka size",
+      "normal": "Aam",
+      "large": "Bara",
+      "myDetails": "Meri maloomat",
+      "name": "Naam",
+      "employeeId": "Malazim number",
+      "department": "Shobah",
+      "subDepartment": "Section",
+      "phone": "Phone",
+      "askAdmin": "Inhein badalne ke liye admin se kahein.",
+      "signOut": "Sign out",
+      "signOutConfirm": "Is phone se sign out karein?",
+      "yesSignOut": "Haan, sign out",
+      "saved": "Mehfooz ho gaya",
+      "saveError": "Mehfooz nahi hua. Dobara koshish karein."
     }
   }
 }

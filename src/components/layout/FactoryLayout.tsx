@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { ClipboardList, ClipboardCheck, Home, LogOut, Loader2, WifiOff, User, Inbox, PackagePlus } from "lucide-react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { ClipboardList, ClipboardCheck, Home, LogOut, Loader2, WifiOff, User, Inbox, PackagePlus, Settings } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 export default function FactoryLayout() {
   const { user, loading, signOut } = useAuth();
-  const { isRtl } = useLanguage();
+  const { isRtl, textSize } = useLanguage();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -70,6 +70,14 @@ export default function FactoryLayout() {
       window.removeEventListener("pointerdown", touch);
     };
   }, [user, signOut]);
+
+  // 1c. Large text: scale rem-based sizes for /factory only; restore on leave.
+  useEffect(() => {
+    if (textSize !== "large") return;
+    const root = document.documentElement;
+    root.style.fontSize = "125%";
+    return () => { root.style.fontSize = ""; };
+  }, [textSize]);
 
   // 2. Register offline sync listeners on mount
   useEffect(() => {
@@ -171,6 +179,16 @@ export default function FactoryLayout() {
                 {pendingCount} {t("factory.common.pendingSync")}
               </Badge>
             )}
+
+            {/* Settings (gear) */}
+            <Link
+              to="/factory/settings"
+              aria-label={t("factory.settings.open")}
+              title={t("factory.settings.open")}
+              className="flex items-center justify-center w-11 h-11 rounded-lg text-slate-600 hover:bg-slate-100"
+            >
+              <Settings className="w-6 h-6" />
+            </Link>
 
             {/* Sign out button */}
             <Button
