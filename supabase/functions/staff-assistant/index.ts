@@ -12,6 +12,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "https://esm.sh/@supabase/supabase-js@2.95.0/cors";
 import { KB } from "./kb.ts";
+import { loadOrgSettings } from "../_shared/app-settings.ts";
 
 const MAX_MSG = 1000;
 const MAX_TURNS = 10;
@@ -75,8 +76,13 @@ Deno.serve(async (req) => {
       return json({ error: "The helper is for factory staff only." }, 403);
     }
 
-    // Rate limit (service role; table has RLS with no policies).
     const admin = createClient(url, service);
+    // Admin switch (Settings > Organization > Factory defaults). Answered as a normal reply so the chat shows the text.
+    if (!(await loadOrgSettings(admin)).staff_helper_enabled) {
+      return json({ reply: "The Staff Helper has been turned off by the admin. Please ask an admin for help." });
+    }
+
+    // Rate limit (service role; table has RLS with no policies).
     const now = Date.now();
     const [minRes, dayRes] = await Promise.all([
       admin.from("assistant_usage").select("*", { count: "exact", head: true }).eq("user_id", user.id).gte("at", new Date(now - 60_000).toISOString()),

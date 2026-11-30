@@ -10,13 +10,14 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { loadOrgSettings } from "../_shared/app-settings.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// Fixed approval inbox — codes are only ever sent here, never to the requester.
+// Fallback only. The live address is app_settings.owner_email (read with the service role).
 const ADMIN_APPROVAL_EMAIL = "muradatgalaxy21@gmail.com";
 const CODE_TTL_MINUTES = 10;
 
@@ -67,6 +68,8 @@ serve(async (req: Request) => {
     });
     if (insertError) throw new Error(insertError.message);
 
+    const approvalEmail = (await loadOrgSettings(supabase)).owner_email ?? ADMIN_APPROVAL_EMAIL;
+
     const resendKey = Deno.env.get("RESEND_API_KEY");
     if (resendKey) {
       const res = await fetch("https://api.resend.com/emails", {
@@ -77,7 +80,7 @@ serve(async (req: Request) => {
         },
         body: JSON.stringify({
           from: "En En Garments Security <onboarding@resend.dev>",
-          to: [ADMIN_APPROVAL_EMAIL],
+          to: [approvalEmail],
           subject: "Admin signup access code requested",
           html: `
             <p>An admin account signup was requested.</p>

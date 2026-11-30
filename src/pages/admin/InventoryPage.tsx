@@ -120,6 +120,7 @@ export default function InventoryPage() {
   const [categoryPopoverOpen, setCategoryPopoverOpen] = useState(false);
   const [skuDraft, setSkuDraft] = useState("");
   const [stickerAttrs, setStickerAttrs] = useState({ size: "", type: "", color: "", design: "" });
+  const [lowStockDefault, setLowStockDefault] = useState(0); // Settings > Organization > Factory defaults
   const { toast } = useToast();
   const confirm = useConfirm();
   const { can } = useAuth();
@@ -153,6 +154,10 @@ export default function InventoryPage() {
     };
     loadBatches();
   }, [movement]);
+
+  useEffect(() => {
+    supabase.rpc("low_stock_default").then(({ data }) => setLowStockDefault(Number(data) || 0));
+  }, []);
 
   useEffect(() => {
     if (adding) {
@@ -696,7 +701,7 @@ export default function InventoryPage() {
                 label="Reorder Level"
                 name="reorder_level"
                 type="number"
-                defaultValue={String(editing?.reorder_level ?? 0)}
+                defaultValue={String(editing?.reorder_level ?? lowStockDefault)}
               />
             </div>
             <Field
