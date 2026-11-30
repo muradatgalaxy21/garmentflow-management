@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate, Link } from "react-router-dom";
-import { Home, Package, User, LogOut, ArrowLeft, MessageSquare } from "lucide-react";
+import { Home, Package, Settings, LogOut, ArrowLeft, MessageSquare } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import LanguageSwitcher from "@/components/i18n/LanguageSwitcher";
@@ -9,7 +9,7 @@ const portalNav = [
   { to: "/client-portal", label: "Overview", icon: Home, end: true },
   { to: "/client-portal/orders", label: "My Orders", icon: Package, end: false },
   { to: "/client-portal/inbox", label: "Inbox", icon: MessageSquare, end: false },
-  { to: "/client-portal/profile", label: "Profile", icon: User, end: false },
+  { to: "/client-portal/settings", label: "Settings", icon: Settings, end: false },
 ];
 
 // Lightweight client-portal layout with full-width layout and navigation improvements
@@ -43,7 +43,7 @@ export default function PortalLayout() {
             {/* Brand logo + name */}
             <div className="flex items-center gap-2.5">
               <img src="/logo-mark.svg" alt="En En Garments" className="h-10 w-auto shrink-0" />
-              <div>
+              <div className="hidden sm:block">
                 <p className="font-heading font-bold leading-tight text-base">En En Garments</p>
                 <p className="text-[10px] opacity-60 leading-none">Client Portal</p>
               </div>
@@ -75,9 +75,9 @@ export default function PortalLayout() {
               variant="ghost"
               size="icon"
               className="w-8 h-8 rounded-full bg-primary-foreground/15 hover:bg-primary-foreground/25 text-primary-foreground font-semibold text-xs"
-              title="My Profile"
+              title="Settings"
             >
-              <Link to="/client-portal/profile">{initials}</Link>
+              <Link to="/client-portal/settings">{initials}</Link>
             </Button>
 
             {/* Sign out */}

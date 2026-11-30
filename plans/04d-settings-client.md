@@ -20,3 +20,12 @@ Master: [04-settings.md](04-settings.md). Read its rules first.
 - 375px.
 
 ## Status log
+
+## 2026-11-30 15:40
+- Built `/client-portal/settings`: Company profile (moved from ProfilePage, same zod rules, email read-only), Sign-in & security (`AccountSecurityCard`), Sign out on all devices (`signOut({ scope: "global" })` behind a confirm dialog).
+- `ProfilePage` now only redirects to Settings (App.tsx still routes `/client-portal/profile` to it). `PortalLayout`: nav item and avatar link point to Settings; brand text hidden below `sm` so it no longer overlaps the language switcher at 375px.
+- Skipped **Notifications**: clients get no emails today. `user_notifications` (the email leg) is only written for staff/admin (new RFQ, new order, permission change); the client inbox is in-app only.
+- Skipped **Language**: portal pages have no translations (English only).
+- Blocker noted: `user_settings` is not on Test yet (foundation migration unapplied). Not needed by this page; nothing here reads it.
+- Left for integration: `Header.tsx` (public site) and `TitleManager.tsx` still link/title `/client-portal/profile`; the redirect covers the link, `TitleManager` needs `/client-portal/settings` added. Both are outside this worktree's files.
+- Verified on Test as a throwaway client: old profile URL lands on Settings, profile save persists across reload, no horizontal overflow at 375px. Cross-client RLS write check not run (profiles RLS untouched). tsc/eslint clean for touched files (repo has unrelated pre-existing tsc/lint errors in AdminAuthPage, DirectOrderPage etc.); `npm test` 107 passed.
