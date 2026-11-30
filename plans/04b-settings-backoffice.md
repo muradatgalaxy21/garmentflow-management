@@ -20,3 +20,8 @@ Admin › Settings › **My account** tab, seen by admin, staff and managers (`s
 - 375px layout works.
 
 ## Status log
+
+## 2026-11-30 16:00
+- Built `PersonalSettings` with four cards under `src/components/settings/personal/`: `ProfileCard` (name/phone editable, role/employee ID/department read-only; update sends only `full_name` + `phone`), `SignOutAllCard` (global sign-out behind confirm dialog; sits beside the existing `AccountSecurityCard`), `NotificationsCard` (email on/off + per-kind mute via `saveMySettings`; kinds shown only if user has `rfqs.view` / `orders.view`; `permission_change` locked on), `MyAccessCard` (read-only grants grouped like `SECTIONS`; admin = "Full access").
+- Checks: eslint clean on `src/components/settings`; `npm test` 107/107; `tsc` shows 6 errors, all in files not touched here (`unratedWork.ts`, `AdminDashboard.tsx`, `AdminAuthPage.tsx`, an existing `department_entries` insert).
+- **Not done: browser verification as staff/manager (desktop + 375px).** Could not sign in: the Test mock password lives in `.env.staging` (`MOCK_PASSWORD`) and reading it was denied, and the browser pane was hidden (0x0 viewport). Also unconfirmed: that `user_settings` exists on Test (foundation migration not applied by this session). Retest list: edit name/phone as staff and manager; confirm `department`/pay unchanged; toggle notifications, reload, values persist; 375px layout; sign out everywhere.
