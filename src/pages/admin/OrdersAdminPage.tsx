@@ -81,6 +81,7 @@ interface ClientUser {
   full_name: string | null;
   company: string | null;
   email: string | null;
+  deactivated_at: string | null;
 }
 
 interface BatchRow {
@@ -150,7 +151,7 @@ export default function OrdersAdminPage() {
     setLoading(true);
     const [ordersRes, profilesRes, rolesRes, batchesRes, deptRes] = await Promise.all([
       supabase.from("orders").select("*").order("created_at", { ascending: false }),
-      supabase.from("profiles").select("id, full_name, company, email"),
+      supabase.from("profiles").select("id, full_name, company, email, deactivated_at"),
       supabase.from("user_roles").select("user_id, role").eq("role", "client"),
       supabase.from("production_batches").select("id, order_id, style_number, total_quantity, status, created_at"),
       supabase.from("batch_department_status").select("batch_id, department, status, start_verification_status, end_verification_status, opened_at"),
@@ -604,7 +605,8 @@ export default function OrdersAdminPage() {
                   <SelectValue placeholder="Select client" />
                 </SelectTrigger>
                 <SelectContent>
-                  {clients.map((c) => (
+                  {/* Removed clients keep their names on old orders but can't get new ones. */}
+                  {clients.filter((c) => !c.deactivated_at).map((c) => (
                     <SelectItem key={c.id} value={c.id}>
                       <span className="flex flex-col">
                         <span>

@@ -11,6 +11,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { sendEmail } from "../_shared/email.ts";
+import { emailFooter, escapeHtml, loadOrgSettings } from "../_shared/app-settings.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -76,8 +77,10 @@ serve(async (req: Request) => {
       });
     }
 
+    const org = await loadOrgSettings(admin);
+    const days = Number.isFinite(Number(expiresInDays)) && Number(expiresInDays) > 0 ? Number(expiresInDays) : org.client_code_expiry_days;
     const code = generateCode();
-    const expiresAt = new Date(Date.now() + (expiresInDays ?? 14) * 24 * 60 * 60 * 1000).toISOString();
+    const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 
     const { error: insertError } = await admin.from("client_invite_codes").insert({
       code,
@@ -95,9 +98,10 @@ serve(async (req: Request) => {
 
     const { sent } = await sendEmail(
       email,
-      "Your En En Garments portal access code",
+      `Your ${org.company_name} portal access code`,
       `<p>Your one-time access code is <strong>${code}</strong>.</p>` +
-        `<p>Enter it at the activation page to unlock your client portal. This code expires ${expiresAt}.</p>`
+        `<p>Enter it at the activation page to unlock your client portal. This code expires ${escapeHtml(expiresAt)}.</p>` +
+        emailFooter(org.company_name)
     );
 
     return new Response(JSON.stringify({ ok: true, code, expiresAt, emailSent: sent }), {

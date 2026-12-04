@@ -60,6 +60,14 @@ Add Item (unit, category, reorder level). In / Out buttons record stock movement
 - Edit department and skills. Wage type (dihaari per piece or monthly salary) and pay amounts need "Payroll: Manage". A non-admin with that permission cannot change their own pay or an admin's pay.
 - Permissions (admin only): tick the actions per section (View / Add / Edit / Delete, Approve for Finance, Manage for rates and payroll). Any action also turns on View. Every change is saved in the member's permission history (who, what, when, old → new) and alerts all admins and the member by email and the bell icon.
 - Payout ledger: weekly dihaari & salary totals, CSV download. Needs "Payroll: View".
+- Details (name, email, phone): on Employees, Worker detail and Clients. "Employees: Edit" can rename workers, staff and managers; "Clients: Edit" can rename clients. Only an admin can change anyone's login email or phone (a worker's phone is their login). Admin accounts can't be edited here.
+- Remove (admin only): ends their access at once and blocks their login and hides them from lists and pickers, but keeps their name on past work, payroll and orders. A 6-digit code is emailed to the owner email and must be entered (expires in 10 minutes, 5 tries). "Show removed" lists them; Restore brings them back.
+
+## Settings (sidebar > Account > Settings)
+- My account (everyone in the admin portal): name and phone, change password or email (needs your current password; a new email only applies after you click the confirm link), sign out on all devices, email notifications on/off and which alert types to email (permission changes are always emailed), and a read-only list of your permissions.
+- Organization (admin only): company name/address/phone/NTN/logo (used on QR batch cards, printed reports, emails); which events send alerts (new RFQ, new order, department closed) and the daily summary; client activation code expiry; owner email (changing it needs a code sent to the current owner email); admin accounts list; default worker language, default low-stock level for new items, and the Staff Helper on/off.
+- Workers: gear icon on the factory screen: language, text size, their details (read-only; ask the admin to change them), sign out. Workers cannot change their own phone, name, department or pay.
+- Clients: Settings in the client portal: company profile, password/email, sign out on all devices.
 
 ## Finance
 - Vendors: suppliers (fabric, accessories, services). Each vendor has a ledger (opening balance + bills − payments).

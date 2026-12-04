@@ -1,6 +1,8 @@
 import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { fetchPublicAppSettings } from "@/lib/settings";
 import { NavLink, Outlet, matchPath, useLocation, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Inbox, MessagesSquare, Package, ClipboardList, Users, HardHat, Factory, Truck, LogOut, Loader2, GitBranch, ClipboardPenLine, Wallet, Store, Receipt, HandCoins, BadgeDollarSign, FileBarChart } from "lucide-react";
+import { LayoutDashboard, Inbox, MessagesSquare, Package, ClipboardList, Users, HardHat, Factory, Truck, LogOut, Loader2, GitBranch, ClipboardPenLine, Wallet, Store, Receipt, HandCoins, BadgeDollarSign, FileBarChart, Settings } from "lucide-react";
 import type { Permission } from "@/lib/permissions";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
@@ -53,8 +55,12 @@ const financeNav: NavItem[] = [
   { title: "Reports", url: "/admin/finance/reports", icon: FileBarChart, end: false, perm: "finance_reports.view" },
 ];
 
+const accountNav: NavItem[] = [{ title: "Settings", url: "/admin/settings", icon: Settings, end: false }];
+
 export default function AdminLayout() {
   const { user, isStaff, isAdmin, isManager, loading, signOut, can } = useAuth();
+  // Staff Helper switch (Settings > Organization > Factory defaults). Shown until the setting says off.
+  const { data: appSettings } = useQuery({ queryKey: ["public-app-settings"], queryFn: fetchPublicAppSettings, enabled: !!user, staleTime: 60_000 });
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
@@ -99,7 +105,7 @@ export default function AdminLayout() {
               <p className="font-wordmark font-bold text-sidebar-foreground">En En Garments</p>
               <p className="text-xs text-sidebar-foreground/60">Admin Portal</p>
             </div>
-            {([["Manage", adminNav], ["Finance", financeNav]] as const).map(([label, items]) => {
+            {([["Manage", adminNav], ["Finance", financeNav], ["Account", accountNav]] as const).map(([label, items]) => {
               const visible = items.filter((i) => !i.perm || can(i.perm));
               if (visible.length === 0) return null;
               return (
@@ -160,7 +166,7 @@ export default function AdminLayout() {
           <main className="flex-1 min-w-0 overflow-auto p-4 pb-24 md:p-6 md:pb-24">
             <Outlet />
           </main>
-          <StaffAssistant />
+          {appSettings?.staff_helper_enabled !== false && <StaffAssistant />}
         </div>
       </div>
     </SidebarProvider>

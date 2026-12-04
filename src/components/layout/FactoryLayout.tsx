@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { ClipboardList, ClipboardCheck, Home, LogOut, Loader2, WifiOff, User, Inbox, PackagePlus } from "lucide-react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { ClipboardList, ClipboardCheck, Home, LogOut, Loader2, WifiOff, User, Inbox, PackagePlus, Settings } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,10 +11,14 @@ import FactoryLanguageSwitcher from "@/components/i18n/FactoryLanguageSwitcher";
 import StaffAssistant from "@/components/StaffAssistant";
 import { GarmentLogo } from "@/components/ui/GarmentLogo";
 import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "@tanstack/react-query";
+import { fetchPublicAppSettings } from "@/lib/settings";
 
 export default function FactoryLayout() {
   const { user, loading, signOut } = useAuth();
-  const { isRtl } = useLanguage();
+  // Same Staff Helper switch as AdminLayout (Settings > Organization > Factory defaults).
+  const { data: appSettings } = useQuery({ queryKey: ["public-app-settings"], queryFn: fetchPublicAppSettings, enabled: !!user, staleTime: 60_000 });
+  const { isRtl, textSize } = useLanguage();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -70,6 +74,14 @@ export default function FactoryLayout() {
       window.removeEventListener("pointerdown", touch);
     };
   }, [user, signOut]);
+
+  // 1c. Large text: scale rem-based sizes for /factory only; restore on leave.
+  useEffect(() => {
+    if (textSize !== "large") return;
+    const root = document.documentElement;
+    root.style.fontSize = "125%";
+    return () => { root.style.fontSize = ""; };
+  }, [textSize]);
 
   // 2. Register offline sync listeners on mount
   useEffect(() => {
@@ -172,6 +184,16 @@ export default function FactoryLayout() {
               </Badge>
             )}
 
+            {/* Settings (gear) */}
+            <Link
+              to="/factory/settings"
+              aria-label={t("factory.settings.open")}
+              title={t("factory.settings.open")}
+              className="flex items-center justify-center w-11 h-11 rounded-lg text-slate-600 hover:bg-slate-100"
+            >
+              <Settings className="w-6 h-6" />
+            </Link>
+
             {/* Sign out button */}
             <Button
               variant="ghost"
@@ -228,7 +250,7 @@ export default function FactoryLayout() {
         </div>
       </nav>
       {/* Sits above the bottom nav */}
-      <StaffAssistant bottomOffset="5.5rem" />
+      {appSettings?.staff_helper_enabled !== false && <StaffAssistant bottomOffset="5.5rem" />}
     </div>
   );
 }

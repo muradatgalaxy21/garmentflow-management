@@ -19,6 +19,8 @@ interface AuthState {
   roles: AppRole[];
   permissions: string[];
   clientActivated: boolean;
+  /** True when this session was just ended because the account was removed. */
+  removed: boolean;
   loading: boolean;
 }
 
@@ -37,6 +39,7 @@ export function useAuth(): AuthState & {
     roles: [],
     permissions: [],
     clientActivated: true,
+    removed: false,
     loading: true,
   });
 
@@ -52,9 +55,9 @@ export function useAuth(): AuthState & {
         // loading=true until roles resolve too, so route guards checking
         // requireRoles never see a stale empty roles array.
         setTimeout(() => fetchRoles(session.user.id), 0);
-        setState((prev) => ({ ...prev, user: session.user, session, roles: prev.roles }));
+        setState((prev) => ({ ...prev, user: session.user, session, roles: prev.roles, removed: false }));
       } else {
-        setState({ user: null, session: null, roles: [], permissions: [], clientActivated: true, loading: false });
+        setState((prev) => ({ user: null, session: null, roles: [], permissions: [], clientActivated: true, removed: prev.removed, loading: false }));
       }
     });
 
@@ -64,7 +67,7 @@ export function useAuth(): AuthState & {
         setState((prev) => ({ ...prev, user: session.user, session }));
         fetchRoles(session.user.id);
       } else {
-        setState({ user: null, session: null, roles: [], permissions: [], clientActivated: true, loading: false });
+        setState({ user: null, session: null, roles: [], permissions: [], clientActivated: true, removed: false, loading: false });
       }
     });
 
@@ -76,12 +79,21 @@ export function useAuth(): AuthState & {
   const fetchRoles = async (userId: string) => {
     const [{ data: roleRows, error }, { data: profile }, { data: permRows }] = await Promise.all([
       supabase.from("user_roles").select("role").eq("user_id", userId),
-      supabase.from("profiles").select("client_activated").eq("id", userId).maybeSingle(),
+      supabase.from("profiles").select("client_activated, deactivated_at").eq("id", userId).maybeSingle(),
       supabase.from("user_permissions").select("permission").eq("user_id", userId),
     ]);
     if (error) {
       console.error("Failed to fetch roles", error);
       setState((s) => ({ ...s, loading: false }));
+      return;
+    }
+    // Removed account (plans/04e): end the live session; the ban already blocks new logins.
+    if (profile?.deactivated_at) {
+      setState((s) => ({ ...s, removed: true }));
+      // Local only: the server already deleted the sessions, and a failed network
+      // sign-out would otherwise leave the spinner up forever.
+      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+      setState((s) => ({ ...s, user: null, session: null, roles: [], permissions: [], loading: false }));
       return;
     }
     setState((s) => ({

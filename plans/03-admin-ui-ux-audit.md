@@ -3,7 +3,7 @@
 Source audit: `../Website-Audit-Images/En-En-Garments-Admin-Portal-UX-Audit.md` (screenshots in the same folder).
 Requested 2026-11-24. Decisions confirmed with user:
 
-- **Scope per page:** all *Minor* items + *Major* items that only need data we already store. Majors that need new tables, columns or migrations go to the **Deferred backlog** at the bottom, not built in the page session.
+- **Scope per page:** all _Minor_ items + _Major_ items that only need data we already store. Majors that need new tables, columns or migrations go to the **Deferred backlog** at the bottom, not built in the page session.
 - **Typography:** admin portal headings switch from Playfair Display to Inter. Public site and client portal keep Playfair. Serif stays on the logo/wordmark only.
 - **Session 0 first:** one shared-foundation session before any page. Page sessions reuse its pieces instead of inventing their own.
 - **Order:** audit's delivery order — Ops pages → Finance pages → Employees / Clients / Inbox → final validation.
@@ -23,26 +23,26 @@ Requested 2026-11-24. Decisions confirmed with user:
 
 ## Status
 
-| # | Session | Main files | Status |
-|---|---|---|---|
-| 0 | Shared foundation | `index.css`, `AdminLayout.tsx`, `RequestAlertBanner.tsx`, `StaffAssistant.tsx`, new `components/admin/*` | ☑ 24-Nov-2026 |
-| 1 | Dashboard | `AdminDashboard.tsx`, `AnalyticsWidget.tsx`, `lib/dashboardMetrics.ts` | ☑ 24-Nov-2026 |
-| 2 | RFQ Inbox | `RfqInbox.tsx` | ☑ 25-Nov-2026 |
-| 3 | Orders | `OrdersAdminPage.tsx`, `KanbanBoard.tsx` | ☑ 25-Nov-2026 |
-| 4 | Production Batches | `BatchManagementPage.tsx` | ☑ 25-Nov-2026 |
-| 5 | Pipeline Status | `BatchPipelineStatusPage.tsx` | ☑ 25-Nov-2026 |
-| 6 | Inventory | `InventoryPage.tsx` | ☑ 25-Nov-2026 |
-| 7 | Dispatch | `DispatchPage.tsx` | ☑ 25-Nov-2026 |
-| 8 | Finance Overview | `finance/FinanceDashboard.tsx`, `finance/ApprovalsAndPeriods.tsx` | ☑ 25-Nov-2026 |
-| 9 | Vendors | `finance/VendorsPage.tsx`, `finance/VendorLedgerPage.tsx` | ☑ 25-Nov-2026 |
-| 10 | Purchases | `finance/PurchasesPage.tsx` | ☑ 25-Nov-2026 |
-| 11 | Receivables | `finance/ReceivablesPage.tsx` | ☑ 25-Nov-2026 |
-| 12 | Expenses | `finance/ExpensesPage.tsx` | ☑ 25-Nov-2026 |
-| 13 | Finance Reports | `finance/ReportsPage.tsx` | ☑ 25-Nov-2026 |
-| 14 | Employees | `EmployeesPage.tsx` (+ `WorkerDetailPage.tsx` links) | ☑ 25-Nov-2026 |
-| 15 | Clients | `ClientsPage.tsx` | ☑ 25-Nov-2026 |
-| 16 | Inbox | `InboxPage.tsx` | ☑ 25-Nov-2026 |
-| 17 | Final validation pass | all admin pages | ☑ 25-Nov-2026 |
+| #   | Session               | Main files                                                                                               | Status        |
+| --- | --------------------- | -------------------------------------------------------------------------------------------------------- | ------------- |
+| 0   | Shared foundation     | `index.css`, `AdminLayout.tsx`, `RequestAlertBanner.tsx`, `StaffAssistant.tsx`, new `components/admin/*` | ☑ 24-Nov-2026 |
+| 1   | Dashboard             | `AdminDashboard.tsx`, `AnalyticsWidget.tsx`, `lib/dashboardMetrics.ts`                                   | ☑ 24-Nov-2026 |
+| 2   | RFQ Inbox             | `RfqInbox.tsx`                                                                                           | ☑ 25-Nov-2026 |
+| 3   | Orders                | `OrdersAdminPage.tsx`, `KanbanBoard.tsx`                                                                 | ☑ 25-Nov-2026 |
+| 4   | Production Batches    | `BatchManagementPage.tsx`                                                                                | ☑ 25-Nov-2026 |
+| 5   | Pipeline Status       | `BatchPipelineStatusPage.tsx`                                                                            | ☑ 25-Nov-2026 |
+| 6   | Inventory             | `InventoryPage.tsx`                                                                                      | ☑ 25-Nov-2026 |
+| 7   | Dispatch              | `DispatchPage.tsx`                                                                                       | ☑ 25-Nov-2026 |
+| 8   | Finance Overview      | `finance/FinanceDashboard.tsx`, `finance/ApprovalsAndPeriods.tsx`                                        | ☑ 25-Nov-2026 |
+| 9   | Vendors               | `finance/VendorsPage.tsx`, `finance/VendorLedgerPage.tsx`                                                | ☑ 25-Nov-2026 |
+| 10  | Purchases             | `finance/PurchasesPage.tsx`                                                                              | ☑ 25-Nov-2026 |
+| 11  | Receivables           | `finance/ReceivablesPage.tsx`                                                                            | ☑ 25-Nov-2026 |
+| 12  | Expenses              | `finance/ExpensesPage.tsx`                                                                               | ☑ 25-Nov-2026 |
+| 13  | Finance Reports       | `finance/ReportsPage.tsx`                                                                                | ☑ 25-Nov-2026 |
+| 14  | Employees             | `EmployeesPage.tsx` (+ `WorkerDetailPage.tsx` links)                                                     | ☑ 25-Nov-2026 |
+| 15  | Clients               | `ClientsPage.tsx`                                                                                        | ☑ 25-Nov-2026 |
+| 16  | Inbox                 | `InboxPage.tsx`                                                                                          | ☑ 25-Nov-2026 |
+| 17  | Final validation pass | all admin pages                                                                                          | ☑ 25-Nov-2026 |
 
 Large files likely to need two sessions: Batches (845 lines), Employees (792), Inventory (567).
 
@@ -69,6 +69,7 @@ Goal: every later page gets consistent look and behaviour by reusing these, with
 - Done when: Dashboard + one finance page look consistent with no per-page edits beyond the shell, typecheck/tests pass.
 
 **Built (24-Nov-2026) — use these in page sessions:**
+
 - `@/components/admin/StatusBadge` — `<StatusBadge status="in_production" />` (map in `STATUSES`), or `<StatusBadge tone="warning" icon={Clock}>text</StatusBadge>`. Tones: success / warning / info / neutral / danger (danger = overdue only).
 - `@/components/admin/PageHeader` (`title`, `description`, children = actions). Finance `shared.tsx` `PageHeader` now wraps it (`subtitle` → `description`).
 - `@/components/admin/EmptyState`, `TableToolbar` (search, filter children, count + noun, clear), `IconButton` (`label` required, 36px), `MoreMenu` (children = `DropdownMenuItem`s; destructive items open `useConfirm` / `DeleteConfirmDialog`).
@@ -83,6 +84,7 @@ Goal: every later page gets consistent look and behaviour by reusing these, with
 ## Session 1 — Dashboard (`AdminDashboard.tsx`, `AnalyticsWidget.tsx`)
 
 Do:
+
 - Reorder: actionable items first — new RFQs/orders, low-stock items, batches needing attention; each links to a filtered page.
 - Metric tiles clickable only when they link somewhere useful; otherwise not styled as buttons.
 - Empty charts → `EmptyState` ("No production activity recorded in this period") with the period stated. State chart period.
@@ -97,6 +99,7 @@ Deferred: none.
 ## Session 2 — RFQ Inbox (`RfqInbox.tsx`)
 
 Do:
+
 - Search + count per status; clear filter/search.
 - Consistent row layout: company, contact, received date, status badge, short summary.
 - Explicit "Open" affordance with keyboard focus; Lost etc. in neutral badge.
@@ -108,6 +111,7 @@ Deferred: internal notes + per-RFQ history (needs table/columns).
 ## Session 3 — Orders (`OrdersAdminPage.tsx`, `KanbanBoard.tsx`)
 
 Do:
+
 - Search + filters (status, client, date); hide cancelled by default.
 - Remove repeated client name from summary line; use space for current stage / batch link.
 - Clear List/Kanban active state + focus ring; consistent open affordance.
@@ -118,6 +122,7 @@ Deferred: due date / overdue filters (orders have no due-date column — confirm
 ## Session 4 — Production Batches (`BatchManagementPage.tsx`)
 
 Do:
+
 - Per-row: one main action visible; Multi-Worker Log / QR Labels / Piece Rates / Pack Ratio / Delete in "More" menu (ask user which stays visible).
 - Show current stage + progress next to status.
 - Consistent ID / order / qty order; delete via `DeleteConfirmDialog` explaining linked-history block.
@@ -130,6 +135,7 @@ Likely 2 sessions (845 lines).
 ## Session 5 — Pipeline Status (`BatchPipelineStatusPage.tsx`)
 
 Do:
+
 - Sticky batch/order column during horizontal scroll + visible scroll cue.
 - Quieter empty cells + legend (Done / In progress / Not started / N/A).
 - Consistent short stage labels with full name on hover/focus.
@@ -141,6 +147,7 @@ Deferred: none expected.
 ## Session 6 — Inventory (`InventoryPage.tsx`)
 
 Do:
+
 - Filters: category, stock condition (low / ok / out); sort by name, qty, reorder status.
 - Qty vs reorder point easy to compare; keep exact qty + unit; low-stock text label, not color only.
 - "In"/"Out" → clear "Stock in / Stock out" labels or one "Adjust stock" action with tooltip.
@@ -153,6 +160,7 @@ Possibly 2 sessions (567 lines).
 ## Session 7 — Dispatch (`DispatchPage.tsx`)
 
 Do:
+
 - Required-field marks, inline validation, submit disabled until batch + valid carton count.
 - Helper text for Carton Count.
 - Carry selected batch into report area (no re-select).
@@ -164,6 +172,7 @@ Deferred: tracking/shipment refs, dispatch correction/cancel (unless existing un
 ## Session 8 — Finance Overview (`FinanceDashboard.tsx`, `ApprovalsAndPeriods.tsx`)
 
 Do:
+
 - Reporting period + short KPI definitions on screen; "includes drafts" note next to affected values.
 - Empty chart months clearly "no activity"; legend.
 - Approvals area visually separate from read-only summaries; toast confirmation for Approve/Undo.
@@ -175,6 +184,7 @@ Deferred: none expected.
 ## Session 9 — Vendors (`VendorsPage.tsx`, `VendorLedgerPage.tsx`)
 
 Do:
+
 - Disable/hide Pay on zero balance with reason.
 - Filters: category, payable status; clear Show inactive state.
 - Due-date context on balances (bills have `due_date`).
@@ -187,6 +197,7 @@ Deferred: payment terms field if not stored.
 ## Session 10 — Purchases (`PurchasesPage.tsx`)
 
 Do:
+
 - Split bill lifecycle (Draft/Posted) and payment state (Unpaid/Partial/Paid/Overdue) into two clearly labeled columns.
 - Clear Bills/Payments tab + status filter state; search by ref/vendor + result count.
 - Aligned action column; reason when Void unavailable; Void via confirm dialog with effect described, not peer to Pay.
@@ -197,6 +208,7 @@ Deferred: none expected.
 ## Session 11 — Receivables (`ReceivablesPage.tsx`)
 
 Do:
+
 - "N orders excluded (no total)" → link to those orders + show effect on totals.
 - Aging / due info per client (reuse `agingSummary`).
 - Receive opens flow showing client + amount due before submit.
@@ -208,6 +220,7 @@ Deferred: invoice-level due dates if orders lack one.
 ## Session 12 — Expenses (`ExpensesPage.tsx`)
 
 Do:
+
 - Headline total says whether drafts included and follows filters.
 - Draft vs Posted explained; actions consistent per state.
 - "—" / "No notes" explicit for empty notes; search + sortable columns.
@@ -219,6 +232,7 @@ Deferred: receipt attachments (needs storage + column).
 ## Session 13 — Finance Reports (`ReportsPage.tsx`)
 
 Do:
+
 - Selected report type unmistakable; date range shown in output, CSV filename and print header.
 - Consistent negative format (parentheses or minus — ask user) + right-aligned amounts.
 - Accrual-basis note → short "How this report is calculated" disclosure.
@@ -230,6 +244,7 @@ Deferred: none expected.
 ## Session 14 — Employees (`EmployeesPage.tsx`)
 
 Do:
+
 - Row actions: common action visible; Grant Manager / Permissions / Worker Role in More menu.
 - Same summary layout for workers and staff; pay type as text badge.
 - Filters: role, department/skill, pay type + result count.
@@ -243,6 +258,7 @@ Likely 2 sessions (792 lines).
 ## Session 15 — Clients (`ClientsPage.tsx`)
 
 Do:
+
 - Search + client count + visible sort.
 - "Client Account" pill → plain status label (not button-like).
 - Compact table rows.
@@ -253,6 +269,7 @@ Deferred: client status field if not stored (check).
 ## Session 16 — Inbox (`InboxPage.tsx`)
 
 Do:
+
 - Sender identity + related worker/client/order/batch on each message.
 - Visible label on reply field; separate "Send reply" and "Mark resolved" (ask user if resolve should also send).
 - Use full width: queue list + selected-message panel; stacked on narrow screens.

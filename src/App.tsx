@@ -39,6 +39,9 @@ const EmployeesPage = lazy(() => import("@/pages/admin/EmployeesPage"));
 const WorkerDetailPage = lazy(() => import("@/pages/admin/WorkerDetailPage"));
 const AdminInboxPage = lazy(() => import("@/pages/admin/InboxPage"));
 const ManagerEntryPage = lazy(() => import("@/pages/admin/ManagerEntryPage"));
+const AdminSettingsPage = lazy(() => import("@/pages/admin/SettingsPage"));
+const WorkerSettingsPage = lazy(() => import("@/pages/factory/SettingsPage"));
+const ClientSettingsPage = lazy(() => import("@/pages/portal/SettingsPage"));
 const DispatchPage = lazy(() => import("@/pages/admin/DispatchPage"));
 const BatchPipelineStatusPage = lazy(() => import("@/pages/admin/BatchPipelineStatusPage"));
 const FinanceDashboard = lazy(() => import("@/pages/admin/finance/FinanceDashboard"));
@@ -136,6 +139,7 @@ const App = () => (
               <Route path="finance/receivables" element={gate("finance_receivables.view", <ReceivablesPage />)} />
               <Route path="finance/expenses" element={gate("finance_expenses.view", <ExpensesPage />)} />
               <Route path="finance/reports" element={gate("finance_reports.view", <FinanceReportsPage />)} />
+              <Route path="settings" element={<AdminSettingsPage />} />
             </Route>
 
             {/* Client portal — client role only */}
@@ -153,6 +157,7 @@ const App = () => (
               <Route path="orders/:id" element={<OrderDetail />} />
               <Route path="inbox" element={<ClientInboxPage />} />
               <Route path="profile" element={<ProfilePage />} />
+              <Route path="settings" element={<ClientSettingsPage />} />
             </Route>
 
             {/* Factory worker portal — worker role only */}
@@ -169,6 +174,7 @@ const App = () => (
               <Route path="my-work" element={<MyWorkPage />} />
               <Route path="inbox" element={<InboxPage />} />
               <Route path="restock-accessory" element={<AccessoryRestockPage />} />
+              <Route path="settings" element={<WorkerSettingsPage />} />
             </Route>
 
             <Route path="*" element={<NotFound />} />

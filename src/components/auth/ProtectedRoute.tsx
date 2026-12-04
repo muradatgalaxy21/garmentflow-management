@@ -1,6 +1,13 @@
 import { Navigate, useLocation } from "react-router-dom";
-import { useAuth, type AppRole } from "@/hooks/useAuth";
 import { Loader2 } from "lucide-react";
+import { useAuth, type AppRole } from "@/hooks/useAuth";
+import en from "@/i18n/translations/en.json";
+import ur from "@/i18n/translations/ur.json";
+import romanUr from "@/i18n/translations/roman-ur.json";
+
+const REMOVED_MSG = ([["en", en], ["ur", ur], ["roman-ur", romanUr]] as const).map(
+  ([lang, d]) => [lang, d.auth.accountRemoved, d.auth.backToSignIn] as const,
+);
 
 interface Props {
   children: React.ReactNode;
@@ -15,13 +22,27 @@ interface Props {
 
 // Wrapper component that gates a route by login state and (optionally) by role.
 export default function ProtectedRoute({ children, requireRoles, requireClientActivated }: Props) {
-  const { user, roles, clientActivated, loading } = useAuth();
+  const { user, roles, clientActivated, removed, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Loader2 className="w-6 h-6 animate-spin text-accent" />
+      </div>
+    );
+  }
+
+  if (!user && removed) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 p-6 text-center">
+        {/* All three languages: workers see this too, and it renders outside any language choice. */}
+        {REMOVED_MSG.map(([lang, msg, back]) => (
+          <div key={lang} lang={lang} dir={lang === "ur" ? "rtl" : "ltr"}>
+            <p className="font-medium text-foreground">{msg}</p>
+            <a href="/auth" className="text-sm underline text-muted-foreground">{back}</a>
+          </div>
+        ))}
       </div>
     );
   }

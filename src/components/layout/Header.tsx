@@ -106,7 +106,7 @@ export default function Header() {
                 {t("nav.myPortal")}
               </Link>
               <Button asChild variant="outline" size="icon" className="w-8 h-8 rounded-full border-[#E4DDC9]" title={user.email}>
-                <Link to={isClientPortal ? "/client-portal/profile" : portalPath}>
+                <Link to={isClientPortal ? "/client-portal/settings" : portalPath}>
                   <User className="w-4 h-4 text-[#1B2A4A]" />
                 </Link>
               </Button>

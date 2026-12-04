@@ -3,6 +3,8 @@ import { useLocation } from "react-router-dom";
 import en from "@/i18n/translations/en.json";
 import ur from "@/i18n/translations/ur.json";
 import romanUr from "@/i18n/translations/roman-ur.json";
+import { supabase } from "@/integrations/supabase/client";
+import { fetchMySettings, fetchPublicAppSettings, saveMySettings, type UserSettings } from "@/lib/settings";
 
 // Supported language codes for the application
 export type Language = "en" | "ur" | "roman-ur";
@@ -24,11 +26,28 @@ interface LanguageContextValue {
   isRtl: boolean;
   /** The full translation dictionary for the current language */
   translations: TranslationDict;
+  /** Worker text-size preference (applied by FactoryLayout) */
+  textSize: UserSettings["text_size"];
+  setTextSize: (size: UserSettings["text_size"]) => void;
 }
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 const STORAGE_LANG_KEY = "enen_app_lang";
+const STORAGE_SIZE_KEY = "enen_text_size";
+
+function isLanguage(v: unknown): v is Language {
+  return v === "en" || v === "ur" || v === "roman-ur";
+}
+
+function getStoredTextSize(): UserSettings["text_size"] {
+  try {
+    if (localStorage.getItem(STORAGE_SIZE_KEY) === "large") return "large";
+  } catch {
+    // localStorage unavailable
+  }
+  return "normal";
+}
 
 function getStoredLanguage(): Language | null {
   try {
@@ -51,7 +70,58 @@ function getStoredLanguage(): Language | null {
  */
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
+  // explicitLanguage is also the offline / first-paint cache of the saved choice.
   const [explicitLanguage, setExplicitLanguage] = useState<Language | null>(getStoredLanguage);
+  const [textSize, setTextSizeState] = useState<UserSettings["text_size"]>(getStoredTextSize);
+  const [orgDefault, setOrgDefault] = useState<Language | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
+
+  // Track the signed-in user (provider sits outside useAuth).
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setUserId(data.session?.user.id ?? null));
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      setUserId(session?.user.id ?? null);
+      if (event === "SIGNED_OUT") {
+        // Shared phone: the next person must not inherit this worker's cache.
+        setExplicitLanguage(null);
+        setTextSizeState("normal");
+        setOrgDefault(null);
+        try {
+          localStorage.removeItem(STORAGE_LANG_KEY);
+          localStorage.removeItem(STORAGE_SIZE_KEY);
+        } catch {
+          // localStorage unavailable
+        }
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  // Signed in: load the saved choice (follows the user across devices) + org default.
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    fetchMySettings(userId)
+      .then((s) => {
+        if (cancelled) return;
+        if (isLanguage(s.language)) {
+          setExplicitLanguage(s.language);
+          try { localStorage.setItem(STORAGE_LANG_KEY, s.language); } catch { /* ignore */ }
+        } else {
+          // No saved choice yet: keep one picked before signing in and save it to the account.
+          // (The cache is cleared on sign-out, so it can't be the previous user's.)
+          const local = getStoredLanguage();
+          if (local) saveMySettings(userId, { language: local }).catch(() => {});
+        }
+        setTextSizeState(s.text_size);
+        try { localStorage.setItem(STORAGE_SIZE_KEY, s.text_size); } catch { /* ignore */ }
+      })
+      .catch(() => { /* offline or table missing: keep the local cache */ });
+    fetchPublicAppSettings()
+      .then((p) => { if (!cancelled && p && isLanguage(p.default_worker_language)) setOrgDefault(p.default_worker_language); })
+      .catch(() => { /* fall back to roman-ur */ });
+    return () => { cancelled = true; };
+  }, [userId]);
 
   const isFactoryRoute = location.pathname.startsWith("/factory");
   const isAdminRoute = location.pathname.startsWith("/admin");
@@ -59,7 +129,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   // elsewhere (client/worker portal) must never leak in and strand admin in RTL.
   const language: Language = isAdminRoute
     ? "en"
-    : explicitLanguage ?? (isFactoryRoute ? "roman-ur" : "en");
+    : explicitLanguage ?? (isFactoryRoute ? orgDefault ?? "roman-ur" : "en");
 
   // Synchronize HTML document attributes (lang & dir) when language changes
   useEffect(() => {
@@ -76,7 +146,15 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     } catch {
       // Silent fail if storage is unavailable
     }
-  }, []);
+    // Signed in: save so it follows the user to other devices. Best-effort (cache already set).
+    if (userId) saveMySettings(userId, { language: lang }).catch(() => {});
+  }, [userId]);
+
+  const setTextSize = useCallback((size: UserSettings["text_size"]) => {
+    setTextSizeState(size);
+    try { localStorage.setItem(STORAGE_SIZE_KEY, size); } catch { /* ignore */ }
+    if (userId) saveMySettings(userId, { text_size: size }).catch(() => {});
+  }, [userId]);
 
   // Quick toggle between English and Urdu (public/admin site usage)
   const toggleLanguage = useCallback(() => {
@@ -89,6 +167,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     setLanguage,
     isRtl: language === "ur",
     translations: dictionaries[language],
+    textSize,
+    setTextSize,
   };
 
   return (

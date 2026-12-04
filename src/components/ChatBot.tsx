@@ -97,23 +97,23 @@ export default function ChatBot() {
       <button
         onClick={() => setOpen((o) => !o)}
         aria-label={open ? "Close AI assistant" : "Open AI assistant"}
-        className="fixed bottom-6 left-6 z-50 p-0 bg-transparent border-0 outline-none focus:outline-none cursor-pointer hover:scale-110 active:scale-95 transition-transform duration-200"
+        className="fixed bottom-6 right-6 z-50 p-0 bg-transparent border-0 outline-none focus:outline-none cursor-pointer hover:scale-110 active:scale-95 transition-transform duration-200"
       >
         {open ? (
-          <div className="flex items-center justify-center w-11 h-11 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90">
+          <div className="flex items-center justify-center w-14 h-14 sm:w-[72px] sm:h-[72px] rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90">
             <X size={20} />
           </div>
         ) : (
           <img
             src={chatbotIcon}
             alt="Open AI assistant"
-            className="w-11 h-11 object-contain drop-shadow-md select-none"
+            className="w-14 h-14 sm:w-[86px] sm:h-[86px] object-contain drop-shadow-md select-none"
           />
         )}
       </button>
 
       {open && (
-        <div className="fixed bottom-24 left-6 z-50 w-[min(92vw,380px)] h-[min(70vh,560px)] bg-card border border-border rounded-lg shadow-2xl flex flex-col overflow-hidden">
+        <div className="fixed bottom-24 right-6 z-50 w-[min(92vw,380px)] h-[min(70vh,560px)] bg-card border border-border rounded-lg shadow-2xl flex flex-col overflow-hidden">
           <header className="bg-primary text-primary-foreground px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-2 h-2 rounded-full bg-gold" />

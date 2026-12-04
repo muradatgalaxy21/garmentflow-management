@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Loader2, Shield, HardHat, UserPlus, Briefcase, Download, KeyRound, AlertTriangle } from "lucide-react";
+import { Loader2, Shield, HardHat, UserPlus, Briefcase, Download, KeyRound, AlertTriangle, Pencil, UserX, UserCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { normalizePkPhone } from "@/lib/phone";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,6 +30,10 @@ import { MoreMenu } from "@/components/admin/MoreMenu";
 import { EmptyState } from "@/components/admin/EmptyState";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { canEditContact, canRemoveUser } from "@/lib/userReach";
+import { restoreUser } from "@/lib/userManagement";
+import EditContactDialog from "@/components/users/EditContactDialog";
+import RemoveUserDialog from "@/components/users/RemoveUserDialog";
 import { DEFAULT_EMPLOYEE_FILTERS, filterEmployees, paginate, type EmployeeFilters } from "@/lib/employeeFilters";
 
 type AppRole = "admin" | "staff" | "client" | "worker" | "manager";
@@ -48,6 +52,7 @@ interface Profile {
   employee_id: string | null;
   department: "accessories" | "cutting" | "sticker" | "printing" | "embroidery" | "quality" | "stitching" | "button_ops" | "clipping" | "press" | "quality_final" | "packing" | null;
   sub_department: "singer" | "overlock" | "flatlock" | "lock_stitch" | null;
+  deactivated_at: string | null;
 }
 
 const DEPARTMENTS = ["accessories", "cutting", "sticker", "printing", "embroidery", "quality", "stitching", "button_ops", "clipping", "press", "quality_final", "packing"] as const;
@@ -70,7 +75,7 @@ interface WorkerPayoutSummary {
 }
 
 export default function EmployeesPage() {
-  const { isAdmin, can } = useAuth();
+  const { isAdmin, can, user } = useAuth();
   const { toast } = useToast();
   const confirm = useConfirm();
   const navigate = useNavigate();
@@ -80,6 +85,9 @@ export default function EmployeesPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [creatingWorker, setCreatingWorker] = useState(false);
   const [editingProfile, setEditingProfile] = useState<Profile | null>(null);
+  const [contactEdit, setContactEdit] = useState<Profile | null>(null);
+  const [removing, setRemoving] = useState<Profile | null>(null);
+  const [showRemoved, setShowRemoved] = useState(false);
   const [payouts, setPayouts] = useState<WorkerPayoutSummary[]>([]);
   const [loadingPayouts, setLoadingPayouts] = useState(false);
   const [filters, setFilters] = useState<EmployeeFilters>(DEFAULT_EMPLOYEE_FILTERS);
@@ -247,7 +255,10 @@ export default function EmployeesPage() {
 
   const rolesFor = (id: string) => roles.filter((r) => r.user_id === id).map((r) => r.role);
 
-  const workerProfiles = profiles.filter((p) => !rolesFor(p.id).includes("client"));
+  const staffAndWorkers = profiles.filter((p) => !rolesFor(p.id).includes("client"));
+  const removedCount = staffAndWorkers.filter((p) => p.deactivated_at).length;
+  // Removed people stay out of the default list; their history and payroll rows still show their name.
+  const workerProfiles = staffAndWorkers.filter((p) => showRemoved || !p.deactivated_at);
   const filteredWorkers = filterEmployees(workerProfiles, filters, (p) => rolesFor(p.id));
   const paged = paginate(filteredWorkers, page);
   const filtersActive = filters.role !== "all" || filters.department !== "all" || filters.pay !== "all";
@@ -262,6 +273,17 @@ export default function EmployeesPage() {
 
   const openEditProfile = (p: Profile) => {
     setEditingProfile({ ...p, employee_id: p.employee_id || nextEmployeeId() });
+  };
+
+  const restore = async (p: Profile) => {
+    if (!(await confirm({ title: `Restore ${p.full_name ?? "this person"}?`, description: "They can sign in again and show up in lists and pickers.", confirmLabel: "Restore" }))) return;
+    try {
+      await restoreUser(p.id);
+      toast({ title: "Account restored" });
+      load();
+    } catch (err) {
+      toast({ title: "Could not restore", description: (err as Error).message, variant: "destructive" });
+    }
   };
 
   const toggleRole = async (userId: string, role: AppRole, hasIt: boolean) => {
@@ -458,6 +480,12 @@ export default function EmployeesPage() {
                   {DEPARTMENTS.map((d) => <SelectItem key={d} value={d} className="capitalize">{d.replace("_", " ")}</SelectItem>)}
                 </SelectContent>
               </Select>
+              {isAdmin && removedCount > 0 && (
+                <label className="flex items-center gap-2 text-sm text-muted-foreground whitespace-nowrap">
+                  <Checkbox checked={showRemoved} onCheckedChange={(c) => { setShowRemoved(c === true); setPage(1); }} aria-label="Show removed" />
+                  Show removed ({removedCount})
+                </label>
+              )}
               {can("payroll.view") && (
                 <Select value={filters.pay} onValueChange={(pay) => setFilter({ pay: pay as EmployeeFilters["pay"] })}>
                   <SelectTrigger className="w-[150px]" aria-label="Filter by pay type"><SelectValue /></SelectTrigger>
@@ -561,6 +589,9 @@ export default function EmployeesPage() {
           </DialogContent>
         </Dialog>
       )}
+
+      {contactEdit && <EditContactDialog person={contactEdit} onClose={() => setContactEdit(null)} onSaved={load} />}
+      {removing && <RemoveUserDialog person={removing} onClose={() => setRemoving(null)} onDone={load} />}
 
       {editingProfile && (
         <Dialog open={!!editingProfile} onOpenChange={(open) => !open && setEditingProfile(null)}>
@@ -744,17 +775,22 @@ export default function EmployeesPage() {
                 const hasManager = userRoles.includes("manager");
                 const hasWorker = userRoles.includes("worker");
                 const isDihaari = p.wage_type !== "monthly_salary";
-                const canEdit = !hasAdmin && can("employees.update");
+                const removed = !!p.deactivated_at;
+                const canEdit = !hasAdmin && !removed && can("employees.update");
+                const reach = { isAdmin, can, callerId: user?.id, targetId: p.id, targetRoles: userRoles };
+                const canDetails = !removed && canEditContact(reach);
+                const canRemove = canRemoveUser(reach);
                 const wage = isDihaari ? `Default ${p.default_piece_rate || 0}/pc` : `Salary ${p.base_salary || 0}/mo`;
                 const dept = [p.department?.replace("_", " "), p.sub_department?.replace("_", " ")].filter(Boolean).join(" · ");
 
                 return (
-                  <TableRow key={p.id} className="cursor-pointer" onClick={() => navigate(`/admin/employees/${p.id}`)}>
+                  <TableRow key={p.id} className={`cursor-pointer ${removed ? "opacity-60" : ""}`} onClick={() => navigate(`/admin/employees/${p.id}`)}>
                     <TableCell>
                       <Link to={`/admin/employees/${p.id}`} onClick={(e) => e.stopPropagation()} className="min-w-[7rem] inline-block font-medium text-foreground hover:underline">
                         {p.full_name ?? (hasAdmin ? "Admin" : "Unnamed Worker")}
                       </Link>
                       {p.employee_id && <div className="font-mono text-xs text-muted-foreground">{p.employee_id}</div>}
+                      {removed && <StatusBadge tone="danger">Removed</StatusBadge>}
                     </TableCell>
                     <TableCell className="hidden sm:table-cell text-xs text-muted-foreground">{p.email || p.phone || "No direct contact"}</TableCell>
                     <TableCell>
@@ -786,7 +822,15 @@ export default function EmployeesPage() {
                               <Briefcase /> <span className="hidden sm:inline">Edit</span>
                             </Button>
                           )}
-                          {isAdmin && (
+                          {canDetails && (
+                            <Button size="sm" variant="outline" aria-label={`Edit details of ${p.full_name ?? "employee"}`} onClick={() => setContactEdit(p)}>
+                              <Pencil /> <span className="hidden sm:inline">Details</span>
+                            </Button>
+                          )}
+                          {removed && canRemove && (
+                            <Button size="sm" variant="outline" onClick={() => restore(p)}><UserCheck /> Restore</Button>
+                          )}
+                          {isAdmin && !removed && (
                             <MoreMenu label={`More actions for ${p.full_name ?? "employee"}`}>
                               <DropdownMenuItem disabled={busy === p.id + "manager"} onSelect={() => toggleRole(p.id, "manager", hasManager)}>
                                 <Shield className="mr-2 h-4 w-4" /> {hasManager ? "Remove Manager" : "Grant Manager"}
@@ -799,6 +843,11 @@ export default function EmployeesPage() {
                               <DropdownMenuItem disabled={busy === p.id + "worker"} onSelect={() => toggleRole(p.id, "worker", hasWorker)}>
                                 <HardHat className="mr-2 h-4 w-4" /> {hasWorker ? "Remove Worker Role" : "Add Worker Role"}
                               </DropdownMenuItem>
+                              {canRemove && (
+                                <DropdownMenuItem className="text-destructive" onSelect={() => setRemoving(p)}>
+                                  <UserX className="mr-2 h-4 w-4" /> Remove account
+                                </DropdownMenuItem>
+                              )}
                             </MoreMenu>
                           )}
                         </div>
