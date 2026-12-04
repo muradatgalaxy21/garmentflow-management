@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/sheet";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import DeleteConfirmDialog from "@/components/DeleteConfirmDialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { StatusBadge, type Tone } from "@/components/admin/StatusBadge";
 import { EmptyState } from "@/components/admin/EmptyState";
@@ -51,6 +52,8 @@ const batchSchema = z.object({
   total_quantity: z.coerce.number().int().positive("Quantity must be positive"),
   material_item_id: z.string().optional(),
 });
+
+const emptyBatchRow = { style_number: "", total_quantity: "", material_item_id: "" };
 
 interface Batch {
   id: string;
@@ -122,6 +125,8 @@ export default function BatchManagementPage() {
 
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [newRows, setNewRows] = useState([emptyBatchRow]);
+  const [saving, setSaving] = useState(false);
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
   const [rateDialogBatch, setRateDialogBatch] = useState<Batch | null>(null);
   const [qrBatch, setQrBatch] = useState<Batch | null>(null);
@@ -147,6 +152,9 @@ export default function BatchManagementPage() {
   const [pauseBusy, setPauseBusy] = useState(false);
   const qrCanvasRef = useRef<HTMLCanvasElement>(null);
   const [deletingBatch, setDeletingBatch] = useState<Batch | null>(null);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [bulkDelete, setBulkDelete] = useState<{ deletable: Batch[]; skipped: Batch[] } | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -219,29 +227,40 @@ export default function BatchManagementPage() {
     if (b) { deepLinked.current = true; openDetail(b); }
   }, [loading, batches, searchParams]);
 
+  const openCreate = () => {
+    setNewRows([emptyBatchRow]);
+    setCreating(true);
+  };
+
+  const setNewRow = (index: number, patch: Partial<typeof emptyBatchRow>) =>
+    setNewRows((prev) => prev.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+
   const handleCreate = async (form: HTMLFormElement) => {
-    const fd = new FormData(form);
-    const parsed = batchSchema.safeParse({
-      order_id: String(fd.get("order_id") ?? ""),
-      style_number: String(fd.get("style_number") ?? ""),
-      total_quantity: fd.get("total_quantity"),
-      material_item_id: String(fd.get("material_item_id") ?? "") || undefined,
-    });
-    if (!parsed.success) {
-      toast({ title: "Invalid input", description: parsed.error.issues[0].message, variant: "destructive" });
-      return;
+    const order_id = String(new FormData(form).get("order_id") ?? "");
+    const batchRows = [];
+    for (const [i, row] of newRows.entries()) {
+      const parsed = batchSchema.safeParse({ ...row, order_id });
+      if (!parsed.success) {
+        const where = newRows.length > 1 ? `Batch ${i + 1}: ` : "";
+        toast({ title: "Invalid input", description: where + parsed.error.issues[0].message, variant: "destructive" });
+        return;
+      }
+      batchRows.push({
+        order_id: parsed.data.order_id,
+        style_number: parsed.data.style_number,
+        total_quantity: parsed.data.total_quantity,
+        material_item_id: parsed.data.material_item_id || null,
+      });
     }
-    const { error } = await supabase.from("production_batches").insert({
-      order_id: parsed.data.order_id,
-      style_number: parsed.data.style_number,
-      total_quantity: parsed.data.total_quantity,
-      material_item_id: parsed.data.material_item_id || null,
-    });
+    // One insert call: either every batch is created or none.
+    setSaving(true);
+    const { error } = await supabase.from("production_batches").insert(batchRows);
+    setSaving(false);
     if (error) {
       toast({ title: "Create failed", description: error.message, variant: "destructive" });
       return;
     }
-    toast({ title: "Batch created" });
+    toast({ title: batchRows.length === 1 ? "Batch created" : `${batchRows.length} batches created` });
     setCreating(false);
     load();
   };
@@ -272,12 +291,62 @@ export default function BatchManagementPage() {
   // Deleting a batch cascades to its tracking/department entries - block once workers
   // have logged anything (fabric/inventory already deducted against it too), since that
   // history would be lost silently. Use Cancelled status instead to keep the record.
-  const requestDeleteBatch = async (batch: Batch) => {
-    const [trackingRes, deptRes] = await Promise.all([
-      supabase.from("batch_tracking").select("id", { count: "exact", head: true }).eq("batch_id", batch.id),
-      supabase.from("department_entries").select("id", { count: "exact", head: true }).eq("batch_id", batch.id),
+  // Throws on a failed count: reading it as 0 would allow deleting logged work.
+  const loggedWork = async (batchId: string) => {
+    const results = await Promise.all([
+      supabase.from("batch_tracking").select("id", { count: "exact", head: true }).eq("batch_id", batchId),
+      supabase.from("department_entries").select("id", { count: "exact", head: true }).eq("batch_id", batchId),
     ]);
-    const workCount = (trackingRes.count ?? 0) + (deptRes.count ?? 0);
+    const failed = results.find((r) => r.error);
+    if (failed) throw failed.error;
+    return results.reduce((n, r) => n + (r.count ?? 0), 0);
+  };
+
+  const checkFailed = () =>
+    toast({ title: "Delete failed", description: "Could not check for logged work. Try again.", variant: "destructive" });
+
+  const requestBulkDelete = async (chosen: Batch[]) => {
+    setBulkBusy(true);
+    try {
+      const counts = await Promise.all(chosen.map((b) => loggedWork(b.id)));
+      const deletable = chosen.filter((_, i) => counts[i] === 0);
+      const skipped = chosen.filter((_, i) => counts[i] > 0);
+      if (deletable.length === 0) {
+        await confirm({
+          title: "Nothing to delete",
+          description: `Workers have logged work on every selected batch: ${skipped.map(batchIdentity).join(", ")}. Cancel them instead to keep the history.`,
+          confirmLabel: "OK",
+        });
+        return;
+      }
+      setBulkDelete({ deletable, skipped });
+    } catch {
+      checkFailed();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const deleteBatches = async (list: Batch[]) => {
+    const { error } = await supabase.from("production_batches").delete().in("id", list.map((b) => b.id));
+    if (error) {
+      toast({ title: "Delete failed", description: error.message, variant: "destructive" });
+      return;
+    }
+    toast({ title: `${list.length} ${list.length === 1 ? "batch" : "batches"} deleted` });
+    if (list.some((b) => b.id === selectedBatch?.id)) setSelectedBatch(null);
+    setChecked(new Set());
+    load();
+  };
+
+  const requestDeleteBatch = async (batch: Batch) => {
+    let workCount: number;
+    try {
+      workCount = await loggedWork(batch.id);
+    } catch {
+      checkFailed();
+      return;
+    }
     if (workCount > 0) {
       const canCancel = can("batches.update") && batch.status === "in_progress";
       const ok = await confirm({
@@ -656,6 +725,15 @@ export default function BatchManagementPage() {
     (orderFilter === "all" || r.b.order_id === orderFilter) &&
     matchesDue(r.due, dueFilter, today, r.state === "completed" || r.state === "cancelled"));
   const filtersActive = statusFilter !== "all" || stageFilter !== "all" || orderFilter !== "all" || dueFilter !== "all";
+  // Only rows still visible count as selected, so a filter can't hide a batch that gets deleted.
+  const chosen = visible.filter((r) => checked.has(r.b.id)).map((r) => r.b);
+  const allChosen = visible.length > 0 && chosen.length === visible.length;
+  const toggleAll = () => setChecked(allChosen ? new Set() : new Set(visible.map((r) => r.b.id)));
+  const toggleOne = (id: string) => setChecked((prev) => {
+    const next = new Set(prev);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
   const batchOrders = orders.filter((o) => batches.some((b) => b.order_id === o.id));
   const selectedRow = selectedBatch ? rows.find((r) => r.b.id === selectedBatch.id) : undefined;
 
@@ -713,7 +791,7 @@ export default function BatchManagementPage() {
           </Button>
         )}
         {can("batches.create") && (
-          <Button onClick={() => setCreating(true)} className="bg-accent text-accent-foreground">
+          <Button onClick={openCreate} className="bg-accent text-accent-foreground">
             <Plus className="w-4 h-4 mr-2" /> New Batch
           </Button>
         )}
@@ -729,7 +807,7 @@ export default function BatchManagementPage() {
           title="No batches yet"
           description="A batch is one production run of an order. Create one, then print its QR labels so workers can scan it at each stage."
           action={can("batches.create") && (
-            <Button onClick={() => setCreating(true)}><Plus className="w-4 h-4 mr-2" /> New Batch</Button>
+            <Button onClick={openCreate}><Plus className="w-4 h-4 mr-2" /> New Batch</Button>
           )}
         />
       ) : (
@@ -786,6 +864,19 @@ export default function BatchManagementPage() {
             />
           ) : (
             <div className="rounded-lg border border-border bg-card">
+              {can("batches.delete") && (
+                <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
+                  <label className="flex items-center gap-3 text-sm text-muted-foreground cursor-pointer">
+                    <Checkbox checked={allChosen ? true : chosen.length > 0 ? "indeterminate" : false} onCheckedChange={toggleAll} />
+                    {chosen.length > 0 ? `${chosen.length} selected` : "Select all"}
+                  </label>
+                  {chosen.length > 0 && (
+                    <Button size="sm" variant="destructive" disabled={bulkBusy} onClick={() => requestBulkDelete(chosen)}>
+                      {bulkBusy ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Trash2 className="w-4 h-4 mr-1" />} Delete selected
+                    </Button>
+                  )}
+                </div>
+              )}
               <div className={`hidden md:grid ${ROW_GRID} gap-4 border-b border-border px-4 py-2 admin-label text-xs font-medium text-muted-foreground`}>
                 <span>Batch / order</span><span className="text-right">Qty</span><span>Current stage</span><span>Status / next step</span><span>Due</span><span><span className="sr-only">Actions</span></span>
               </div>
@@ -796,7 +887,11 @@ export default function BatchManagementPage() {
                   const finished = r.state === "completed" || r.state === "cancelled";
                   return (
                     <li key={b.id} className={`grid grid-cols-1 gap-2 px-4 py-3 md:items-center md:gap-4 ${ROW_GRID}`}>
-                      <div className="min-w-0">
+                      <div className="flex min-w-0 items-start gap-3">
+                        {can("batches.delete") && (
+                          <Checkbox className="mt-1" checked={checked.has(b.id)} onCheckedChange={() => toggleOne(b.id)} aria-label={`Select ${batchIdentity(b)}`} />
+                        )}
+                        <div className="min-w-0">
                         <button
                           type="button"
                           onClick={() => openDetail(b)}
@@ -808,6 +903,7 @@ export default function BatchManagementPage() {
                           {o ? `Order #${o.order_number}` : "Order —"}{o?.party_name ? ` · ${o.party_name}` : ""}
                           <span className="md:hidden"> · {b.total_quantity.toLocaleString()} pcs</span>
                         </p>
+                        </div>
                       </div>
                       <div className="hidden md:block text-right text-sm tabular-nums">{b.total_quantity.toLocaleString()} pcs</div>
                       <div className="min-w-0 space-y-1">
@@ -903,7 +999,7 @@ export default function BatchManagementPage() {
 
       {/* New Batch Dialog */}
       <Dialog open={creating} onOpenChange={setCreating}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>New Batch</DialogTitle>
           </DialogHeader>
@@ -929,31 +1025,53 @@ export default function BatchManagementPage() {
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <Label className="text-xs">Style Number</Label>
-              <Input name="style_number" required className="mt-1" placeholder="e.g. ST-1001" />
-            </div>
-            <div>
-              <Label className="text-xs">Total Quantity</Label>
-              <Input name="total_quantity" type="number" min="1" required className="mt-1" placeholder="e.g. 500" />
-            </div>
-            <div>
-              <Label className="text-xs">Material Item (optional)</Label>
-              <Select name="material_item_id">
-                <SelectTrigger className="mt-1">
-                  <SelectValue placeholder="None" />
-                </SelectTrigger>
-                <SelectContent>
-                  {items.map((i) => (
-                    <SelectItem key={i.id} value={i.id}>
-                      {i.name} ({i.sku})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            {newRows.map((row, i) => (
+              <div key={i} className="space-y-2 rounded-md border border-border p-3">
+                <div className="flex min-h-8 items-center justify-between">
+                  <span className="text-xs font-medium text-muted-foreground">Batch {i + 1}</span>
+                  {newRows.length > 1 && (
+                    <Button type="button" size="icon" variant="ghost" className="h-8 w-8" aria-label={`Remove batch ${i + 1}`} onClick={() => setNewRows((prev) => prev.filter((_, idx) => idx !== i))}>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  )}
+                </div>
+                <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
+                  <div>
+                    <Label className="text-xs" htmlFor={`style-${i}`}>Style Number</Label>
+                    <Input id={`style-${i}`} autoFocus={i > 0} required className="mt-1" placeholder="e.g. ST-1001" value={row.style_number} onChange={(e) => setNewRow(i, { style_number: e.target.value })} />
+                  </div>
+                  <div>
+                    <Label className="text-xs" htmlFor={`qty-${i}`}>Quantity</Label>
+                    <Input id={`qty-${i}`} type="number" min="1" required className="mt-1" placeholder="e.g. 500" value={row.total_quantity} onChange={(e) => setNewRow(i, { total_quantity: e.target.value })} />
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-xs">Material Item (optional)</Label>
+                  <Select value={row.material_item_id} onValueChange={(v) => setNewRow(i, { material_item_id: v === "none" ? "" : v })}>
+                    <SelectTrigger className="mt-1" aria-label={`Material for batch ${i + 1}`}>
+                      <SelectValue placeholder="None" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">None</SelectItem>
+                      {items.map((it) => (
+                        <SelectItem key={it.id} value={it.id}>
+                          {it.name} ({it.sku})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            ))}
+            {/* A new row repeats the last quantity and material; only the style number changes. */}
+            <Button type="button" variant="outline" className="w-full" onClick={() => setNewRows((prev) => [...prev, { ...prev[prev.length - 1], style_number: "" }])}>
+              <Plus className="w-4 h-4 mr-2" /> Add another batch
+            </Button>
             <DialogFooter>
-              <Button type="submit">Create Batch</Button>
+              <Button type="submit" disabled={saving}>
+                {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                {newRows.length === 1 ? "Create Batch" : `Create ${newRows.length} Batches`}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -1375,6 +1493,18 @@ export default function BatchManagementPage() {
           fieldLabel="Style Number"
           warning="No worker work is logged against it yet. Deleting removes the batch with its piece rates, pack ratio and QR labels; the order itself stays. This cannot be undone."
           onConfirm={() => deleteBatch(deletingBatch)}
+        />
+      )}
+
+      {bulkDelete && (
+        <DeleteConfirmDialog
+          open
+          onOpenChange={(o) => !o && setBulkDelete(null)}
+          title={`Delete ${bulkDelete.deletable.length} ${bulkDelete.deletable.length === 1 ? "batch" : "batches"}`}
+          confirmValue="DELETE"
+          fieldLabel="Confirmation"
+          warning={`Deleting: ${bulkDelete.deletable.map(batchIdentity).join(", ")}.${bulkDelete.skipped.length > 0 ? ` Kept because work is logged: ${bulkDelete.skipped.map(batchIdentity).join(", ")}.` : ""} Piece rates, pack ratios and QR labels are removed too; orders stay. This cannot be undone.`}
+          onConfirm={() => deleteBatches(bulkDelete.deletable)}
         />
       )}
     </div>
