@@ -234,6 +234,40 @@ const cleanup = async () => { for (const id of created) { await svc.from("worker
     const { data: de } = await svc.from("department_entries").select("total_cost,payload").eq("batch_id", D).eq("stage", "end").single();
     ok(Number(de?.total_cost) === 80 && de.payload.accepted === true, "pay still rate x quantity_completed (2 x 40)");
 
+    // Session 6: office RPC passes sizes for Quality Final / Packing on a planned batch
+    const E = (await mkOk({})).data.id;
+    const { data: seq } = await svc.from("department_sequence").select("department");
+    await svc.from("batch_department_status").insert(seq.map((x) => x.department).filter((d) => d !== "quality_final" && d !== "packing").map((d) => ({ batch_id: E, department: d, status: "closed", start_verification_status: "accepted", end_enabled: true })));
+    const slip = (dep, rows, fin = false) => manager.rpc("submit_office_entry", { _batch_id: E, _department: dep, _work_date: today, _rate_label: "", _finished: fin, _notes: "verify", _rows: rows });
+    r = await slip("quality_final", [{ worker_id: W, completed: 8, wasted: 2 }]);
+    ok(!!r.error && /Enter pieces by size/.test(msg(r)), "office RPC QF slip without sizes refused on a planned batch");
+    r = await slip("quality_final", [{ worker_id: W, completed: 8, wasted: 2, sizes: SZ(1, 0, 0, 0) }]);
+    ok(!!r.error && /add up/.test(msg(r)), "office RPC QF slip with wrong sizes sum refused");
+    r = await slip("quality_final", [{ worker_id: W, completed: 8, wasted: 2, sizes: SZ(1, 1, 0, 0) }], true);
+    ok(!r.error && typeof r.data === "string", "office RPC QF slip with sizes accepted " + msg(r));
+    const qfMsg = r.data;
+    const { data: qfe } = await svc.from("department_entries").select("payload").eq("batch_id", E).eq("department", "quality_final").eq("stage", "end").single();
+    ok(qfe?.payload?.sizes_wasted?.S === 1 && qfe.payload.sizes_wasted["16"] === 1 && !("sizes_completed" in qfe.payload), "QF sizes stored under sizes_wasted");
+    r = await admin.rpc("resolve_office_entry", { _msg_id: qfMsg, _decision: "accepted", _note: "" });
+    ok(!r.error, "owner accepts the QF slip " + msg(r));
+    r = await slip("packing", [{ worker_id: W, completed: 6, wasted: 0 }]);
+    ok(!!r.error && /Enter pieces by size/.test(msg(r)), "office RPC packing slip without sizes refused");
+    r = await slip("packing", [{ worker_id: W, completed: 6, wasted: 0, sizes: SZ(2, 2, 2, 1) }]);
+    ok(!!r.error && /add up/.test(msg(r)), "office RPC packing wrong sum refused");
+    r = await slip("packing", [{ worker_id: W, completed: 6, wasted: 0, sizes: SZ(1, 2, 3, 0) }]);
+    ok(!r.error && typeof r.data === "string", "office RPC packing slip with sizes accepted " + msg(r));
+    const pkMsg = r.data;
+    const { data: pke } = await svc.from("department_entries").select("payload").eq("batch_id", E).eq("department", "packing").eq("stage", "end").single();
+    ok(pke?.payload?.sizes_completed?.M === 3 && !("sizes_wasted" in pke.payload), "packing sizes stored under sizes_completed");
+    r = await admin.rpc("resolve_office_entry", { _msg_id: pkMsg, _decision: "accepted", _note: "" });
+    ok(!r.error, "owner accepts the packing slip " + msg(r));
+    const { data: pke2 } = await svc.from("department_entries").select("total_cost,payload").eq("batch_id", E).eq("department", "packing").eq("stage", "end").single();
+    ok(pke2.payload.accepted === true && (pke2.payload.rate_per_piece == null ? pke2.total_cost == null : Number(pke2.total_cost) === Number(pke2.payload.rate_per_piece) * 6), "packing pay = rate x done (" + pke2.payload.rate_per_piece + " x 6)");
+    r = await manager.rpc("submit_office_entry", { _batch_id: D, _department: "cutting", _work_date: today, _rate_label: "", _finished: false, _notes: "verify", _rows: [{ worker_id: W, completed: 5, wasted: 0, panel_rate_id: panel.id, sizes: SZ(5, 0, 0, 0) }] });
+    ok(!r.error, "office RPC cutting slip: sizes are ignored, not stored " + msg(r));
+    const { data: ce } = await svc.from("department_entries").select("payload").eq("batch_id", D).eq("department", "cutting").eq("stage", "end").eq("payload->>quantity_completed", "5").single();
+    ok(ce && !("sizes_completed" in ce.payload), "cutting office row has no sizes_completed");
+
     // Legacy batch: today's payloads untouched, sizes refused
     if (legacy?.length) {
       const L = legacy[0].id;

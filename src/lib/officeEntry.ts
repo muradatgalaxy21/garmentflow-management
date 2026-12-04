@@ -4,6 +4,7 @@
 // the thin wrappers plus the pure rules the screen uses (tested in office-entry.test.ts).
 import { supabase } from "@/integrations/supabase/client";
 import { DEPARTMENT_LABELS, type Department } from "./departmentEntries";
+import { sumSizes } from "./sizes";
 
 /** Departments the Manager Entry screen covers: everything except Accessories (a stock issue, not worker pieces). */
 export const OFFICE_DEPARTMENTS = (Object.keys(DEPARTMENT_LABELS) as Department[]).filter((d) => d !== "accessories");
@@ -19,6 +20,8 @@ export interface OfficeRow {
   completed: number;
   wasted: number;
   panel_rate_id?: string | null;
+  /** Quality Final / Packing rows on a planned batch: pieces by size label. */
+  sizes?: Record<string, number>;
 }
 
 /** How the rate is chosen for a slip: per-row panel (cutting), worker's machine (stitching), none, or one label per slip. */
@@ -35,6 +38,10 @@ export function defaultRateLabel(labels: string[]): string | null {
   return labels.length === 1 ? labels[0] : null;
 }
 
+/** Departments whose office rows carry sizes on a planned batch, and the total the sizes must add up to. */
+export const SIZED_OFFICE_DEPARTMENTS: Department[] = ["quality_final", "packing"];
+export const officeSizesTotal = (department: Department, r: OfficeRow) => (department === "quality_final" ? r.wasted : r.completed);
+
 /** First problem with a slip, or null when it can be saved. Mirrors the checks in submit_office_entry. */
 export function validateOfficeSlip(input: {
   department: Department | null;
@@ -42,8 +49,10 @@ export function validateOfficeSlip(input: {
   today: string;
   rows: OfficeRow[];
   hasPanelRates: boolean;
+  /** The batch has a size plan (every batch except legacy ones). */
+  planned?: boolean;
 }): string | null {
-  const { department, workDate, today, rows, hasPanelRates } = input;
+  const { department, workDate, today, rows, hasPanelRates, planned } = input;
   if (!department) return "Pick a department";
   if (department === "accessories") return "Accessories is not entered here";
   if (!workDate) return "Pick the work date";
@@ -58,6 +67,13 @@ export function validateOfficeSlip(input: {
       return `Row ${n}: pieces must be whole numbers, 0 or more`;
     }
     if (r.completed + r.wasted === 0) return `Row ${n}: enter pieces done or wasted`;
+    if (department === "cutting" && r.sizes) return `Row ${n}: Cutting counts panels, so it takes no sizes`;
+    if (planned && department && SIZED_OFFICE_DEPARTMENTS.includes(department)) {
+      if (!r.sizes) return `Row ${n}: enter pieces by size`;
+      if (sumSizes(r.sizes) !== officeSizesTotal(department, r)) {
+        return `Row ${n}: sizes add up to ${sumSizes(r.sizes)}, not ${officeSizesTotal(department, r)}`;
+      }
+    }
     if (department === "cutting" && hasPanelRates && !r.panel_rate_id) return `Row ${n}: pick the panel`;
     // Cutting may list one worker once per panel; elsewhere one row per worker.
     const key = department === "cutting" ? `${r.worker_id}|${r.panel_rate_id ?? ""}` : r.worker_id;

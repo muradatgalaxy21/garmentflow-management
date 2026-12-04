@@ -63,6 +63,29 @@ describe("office entry (Manager Entry)", () => {
   });
 });
 
+describe("office rows: sizes on planned batches", () => {
+  const pk = { ...base, department: "packing" as const, planned: true };
+  const qf = { ...pk, department: "quality_final" as const };
+  it("packing needs sizes adding up to pieces done", () => {
+    expect(validateOfficeSlip({ ...pk, rows: [row()] })).toBe("Row 1: enter pieces by size");
+    expect(validateOfficeSlip({ ...pk, rows: [row({ sizes: { S: 4, M: 5 } })] })).toMatch(/add up to 9, not 10/);
+    expect(validateOfficeSlip({ ...pk, rows: [row({ sizes: { S: 4, M: 6 } })] })).toBeNull();
+  });
+  it("quality final sizes add up to wasted", () => {
+    expect(validateOfficeSlip({ ...qf, rows: [row({ completed: 8, wasted: 2 })] })).toBe("Row 1: enter pieces by size");
+    expect(validateOfficeSlip({ ...qf, rows: [row({ completed: 8, wasted: 2, sizes: { S: 1, M: 1 } })] })).toBeNull();
+    expect(validateOfficeSlip({ ...qf, rows: [row({ completed: 8, wasted: 2, sizes: { S: 1 } })] })).toMatch(/not 2/);
+  });
+  it("plan-less batches and other departments need no sizes", () => {
+    expect(validateOfficeSlip({ ...pk, planned: false, rows: [row()] })).toBeNull();
+    expect(validateOfficeSlip({ ...base, planned: true, rows: [row()] })).toBeNull();
+  });
+  it("cutting rows reject sizes", () => {
+    expect(validateOfficeSlip({ ...base, department: "cutting", planned: true, rows: [row({ sizes: { S: 10 } })] })).toMatch(/Cutting counts panels/);
+    expect(validateOfficeSlip({ ...base, department: "cutting", planned: true, rows: [row()] })).toBeNull();
+  });
+});
+
 import { entryPieces, isPendingOfficeRow } from "@/lib/departmentEntries";
 
 describe("pending office rows count for nothing until accepted", () => {

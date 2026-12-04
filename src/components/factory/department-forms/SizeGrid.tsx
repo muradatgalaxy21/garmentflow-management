@@ -11,26 +11,29 @@ interface SizeGridProps {
   initial: Record<string, number>;
   /** Upstream actuals shown in the footer; omit when there is none (cutting). */
   available?: Record<string, number>;
+  /** Admin density (Manager Entry): smaller buttons and rows. */
+  compact?: boolean;
 }
 
 /** Worker grid: one row per size, - / number / + (48px buttons, number is typeable). Logical spacing only, so Urdu RTL works. */
-export default function SizeGrid({ title, plan, values, onChange, initial, available }: SizeGridProps) {
+export default function SizeGrid({ title, plan, values, onChange, initial, available, compact }: SizeGridProps) {
   const { t } = useTranslation();
   const set = (label: string, n: number) => onChange({ ...values, [label]: Math.max(0, Math.floor(n) || 0) });
-  const btn = "h-12 w-12 shrink-0 rounded-lg border border-slate-300 bg-white flex items-center justify-center text-slate-700 active:bg-slate-100";
+  const sz = compact ? "h-8" : "h-12";
+  const btn = `${sz} ${compact ? "w-8" : "w-12"} shrink-0 rounded-lg border border-slate-300 bg-white flex items-center justify-center text-slate-700 active:bg-slate-100`;
   return (
     <div className="space-y-2">
       <p className="text-xs font-bold text-slate-700">{title}</p>
-      <div className="max-h-80 overflow-y-auto rounded-lg border border-slate-300 bg-white divide-y divide-slate-200">
+      <div className={`${compact ? "max-h-56" : "max-h-80"} overflow-y-auto rounded-lg border border-slate-300 bg-white divide-y divide-slate-200`}>
         {plan.map(({ size }) => {
           const changed = (values[size] ?? 0) !== (initial[size] ?? 0);
           return (
             <div
               key={size}
-              className={`flex items-center justify-between gap-2 px-3 py-1.5 border-s-4 ${changed ? "border-amber-500 bg-amber-50" : "border-transparent"}`}
+              className={`flex items-center justify-between gap-2 ${compact ? "px-2 py-1" : "px-3 py-1.5"} border-s-4 ${changed ? "border-amber-500 bg-amber-50" : "border-transparent"}`}
               title={changed ? t("factory.forms.sizes.differs") : undefined}
             >
-              <span className="text-lg font-bold text-slate-900 min-w-12" dir="ltr">{size}</span>
+              <span className={`${compact ? "text-sm" : "text-lg"} font-bold text-slate-900 min-w-12`} dir="ltr">{size}</span>
               <div className="flex items-center gap-1" dir="ltr">
                 <button type="button" className={btn} aria-label="-" onClick={() => set(size, (values[size] ?? 0) - 1)}><Minus className="w-5 h-5" /></button>
                 <input
@@ -38,7 +41,7 @@ export default function SizeGrid({ title, plan, values, onChange, initial, avail
                   value={values[size] ?? 0}
                   onFocus={(e) => e.target.select()}
                   onChange={(e) => set(size, parseInt(e.target.value))}
-                  className="h-12 w-16 rounded-lg border border-slate-300 text-center text-xl font-bold text-slate-900"
+                  className={`${sz} ${compact ? "w-14 text-base" : "w-16 text-xl"} rounded-lg border border-slate-300 text-center font-bold text-slate-900`}
                 />
                 <button type="button" className={btn} aria-label="+" onClick={() => set(size, (values[size] ?? 0) + 1)}><Plus className="w-5 h-5" /></button>
               </div>

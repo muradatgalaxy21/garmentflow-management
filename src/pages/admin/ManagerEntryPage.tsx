@@ -13,12 +13,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PageHeader } from "@/components/admin/PageHeader";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/components/ConfirmDialog";
+import SizeGrid from "@/components/factory/department-forms/SizeGrid";
+import { asPlan, prefillFromPlan, sumSizes, type SizeRow } from "@/lib/sizes";
 // Pakistan-local calendar date (the DB checks work_date against Asia/Karachi); finance.today() is UTC.
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
 import { formatBatchIdentity } from "@/lib/batchIdentity";
 import { DEPARTMENT_LABELS, getDepartmentStatus, type Department } from "@/lib/departmentEntries";
 import {
   OFFICE_DEPARTMENTS,
+  SIZED_OFFICE_DEPARTMENTS,
   defaultRateLabel,
   rateMode,
   slipTotals,
@@ -56,6 +59,9 @@ export default function ManagerEntryPage() {
   const [blocked, setBlocked] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Batch size plan and the per-size starting point for new rows (null plan = legacy batch, no grids).
+  const [plan, setPlan] = useState<SizeRow[] | null>(null);
+  const [start, setStart] = useState<Record<string, number>>({});
 
   useEffect(() => {
     (async () => {
@@ -93,6 +99,31 @@ export default function ManagerEntryPage() {
     supabase.from("batch_phase_panel_rates").select("id, label, rate_per_piece").eq("batch_id", batchId).order("label").then(({ data }) => setPanels((data as PanelOpt[]) ?? []));
   }, [batchId, department]);
 
+  // Plan + prefill for Quality Final / Packing, same numbers as the worker END form (batch_size_actuals).
+  useEffect(() => {
+    setPlan(null);
+    setStart({});
+    if (!batchId || !department || !SIZED_OFFICE_DEPARTMENTS.includes(department)) return;
+    let live = true;
+    (async () => {
+      const { data: b } = await supabase.from("production_batches").select("size_plan").eq("id", batchId).maybeSingle();
+      const p = asPlan(b?.size_plan);
+      if (!p || !live) return;
+      const { data: act, error } = await supabase.rpc("batch_size_actuals", { _batch_id: batchId });
+      if (error) { toast({ title: "Could not read size numbers", description: error.message, variant: "destructive" }); return; }
+      const byLabel = new Map((act ?? []).map((a) => [a.size, a]));
+      const cut = (l: string) => Number(byLabel.get(l)?.cut ?? 0);
+      let st: Record<string, number>;
+      if (department === "quality_final") st = Object.fromEntries(p.map((r) => [r.size, 0]));
+      else st = Object.fromEntries(p.map((r) => {
+        const a = byLabel.get(r.size);
+        return [r.size, cut(r.size) > 0 ? Math.max(0, cut(r.size) - Number(a?.rejected ?? 0) - Number(a?.packed ?? 0)) : r.qty];
+      }));
+      if (live) { setPlan(p); setStart(st); }
+    })();
+    return () => { live = false; };
+  }, [batchId, department]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Same checks the worker QR flow makes: pause, department gate, already closed.
   useEffect(() => {
     setBlocked(null);
@@ -129,7 +160,16 @@ export default function ManagerEntryPage() {
     setRows((rs) => [...rs.filter((r) => r.worker_id), ...extra]);
   };
 
-  const filledRows = rows.filter((r) => r.worker_id || r.completed || r.wasted);
+  const sized = !!plan && !!department && SIZED_OFFICE_DEPARTMENTS.includes(department);
+  const sizesOf = (r: OfficeRow) => r.sizes ?? start;
+  // On a planned batch the grid decides Packing "Pieces done" / Quality Final "Wasted".
+  const withSizes = (r: OfficeRow): OfficeRow => {
+    if (!sized || !plan) return r;
+    const sizes = Object.fromEntries(plan.map((p) => [p.size, sizesOf(r)[p.size] ?? 0]));
+    const n = sumSizes(sizes);
+    return department === "quality_final" ? { ...r, sizes, wasted: n } : { ...r, sizes, completed: n };
+  };
+  const filledRows = rows.filter((r) => r.worker_id || r.completed || r.wasted || (r.sizes && sumSizes(r.sizes) > 0)).map(withSizes);
   const totals = slipTotals(filledRows);
   const slipRate = rates.find((r) => r.label === rateLabel);
 
@@ -141,7 +181,7 @@ export default function ManagerEntryPage() {
 
   const save = async () => {
     if (!batch || !department) { toast({ title: "Pick the batch and department", variant: "destructive" }); return; }
-    const problem = validateOfficeSlip({ department, workDate, today: today(), rows: filledRows, hasPanelRates: panels.length > 0 });
+    const problem = validateOfficeSlip({ department, workDate, today: today(), rows: filledRows, hasPanelRates: panels.length > 0, planned: sized });
     if (problem) { toast({ title: problem, variant: "destructive" }); return; }
     if (mode === "slip" && rates.length > 1 && !rateLabel) { toast({ title: "Pick the rate for this slip", variant: "destructive" }); return; }
     const ok = await confirm({
@@ -258,6 +298,9 @@ export default function ManagerEntryPage() {
                 <ul className="space-y-2">
                   {rows.map((r, i) => {
                     const rate = rowRate(r);
+                    const eff = withSizes(r);
+                    const derivedDone = sized && department === "packing";
+                    const derivedWaste = sized && department === "quality_final";
                     return (
                       <li key={i} className="rounded-md border border-border p-2 sm:p-3 grid gap-2 grid-cols-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] sm:items-end">
                         <div className="col-span-2 sm:col-span-1 space-y-1 min-w-0">
@@ -284,18 +327,30 @@ export default function ManagerEntryPage() {
                         )}
                         <div className="space-y-1">
                           <span className="text-xs text-muted-foreground">{mode === "panel" ? "Panels done" : "Pieces done"}</span>
-                          <Input type="number" inputMode="numeric" min={0} aria-label={`Row ${i + 1} done`} className="sm:w-24" value={r.completed || ""} onChange={(e) => setRow(i, { completed: int(e.target.value) })} />
+                          <Input type="number" inputMode="numeric" min={0} aria-label={`Row ${i + 1} done`} className="sm:w-24" value={(derivedDone ? eff.completed : r.completed) || ""} readOnly={derivedDone} onChange={(e) => setRow(i, { completed: int(e.target.value) })} />
                         </div>
                         <div className="space-y-1">
                           <span className="text-xs text-muted-foreground">Wasted</span>
-                          <Input type="number" inputMode="numeric" min={0} aria-label={`Row ${i + 1} wasted`} className="sm:w-24" value={r.wasted || ""} onChange={(e) => setRow(i, { wasted: int(e.target.value) })} />
+                          <Input type="number" inputMode="numeric" min={0} aria-label={`Row ${i + 1} wasted`} className="sm:w-24" value={(derivedWaste ? eff.wasted : r.wasted) || ""} readOnly={derivedWaste} onChange={(e) => setRow(i, { wasted: int(e.target.value) })} />
                         </div>
                         <div className="col-span-2 sm:col-span-1 flex items-center justify-between sm:justify-end gap-2">
-                          {rate !== null && r.completed > 0 && <span className="text-xs text-muted-foreground whitespace-nowrap">Rs {(rate * r.completed).toLocaleString()}</span>}
+                          {rate !== null && eff.completed > 0 && <span className="text-xs text-muted-foreground whitespace-nowrap">Rs {(rate * eff.completed).toLocaleString()}</span>}
                           <Button type="button" size="icon" variant="ghost" aria-label={`Remove row ${i + 1}`} onClick={() => setRows((rs) => (rs.length === 1 ? [emptyRow()] : rs.filter((_, j) => j !== i)))}>
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
+                        {sized && plan && (
+                          <div className="col-span-2 sm:col-span-5">
+                            <SizeGrid
+                              compact
+                              title={department === "quality_final" ? "Rejects by size" : "Packed by size"}
+                              plan={plan}
+                              values={sizesOf(r)}
+                              initial={start}
+                              onChange={(next) => setRow(i, { sizes: next })}
+                            />
+                          </div>
+                        )}
                       </li>
                     );
                   })}
