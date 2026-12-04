@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { DEPARTMENT_LABELS } from "@/lib/departmentEntries";
 import { unratedPcs } from "@/lib/unratedWork";
+import { formatSizes } from "@/lib/sizes";
 import { resolveOfficeEntry } from "@/lib/officeEntry";
 import {
   fetchInboxMessages,
@@ -434,8 +435,11 @@ function WorkerInboxTab() {
       );
     };
     const n = note.trim() || undefined;
+    const sz = Object.entries({ Done: m.payload?.sizes_completed, Rejects: m.payload?.sizes_wasted })
+      .filter(([, v]) => v && typeof v === "object");
     return (
       <div className="space-y-2 border-t pt-3">
+        {sz.map(([k, v]) => <p key={k} className="text-sm text-muted-foreground">{k} by size: {formatSizes(v as Record<string, number>)}</p>)}
         <Label htmlFor="inbox-note">Note to worker (optional)</Label>
         <Textarea id="inbox-note" value={note} onChange={(e) => setNotes((s) => ({ ...s, [m.id]: e.target.value }))} rows={2} />
         <div className="flex flex-wrap gap-2">

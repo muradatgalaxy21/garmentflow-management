@@ -366,6 +366,16 @@
         "selectItemOptional": "Select item (optional)",
         "selectBundleCartonDetails": "Select a bundle and enter carton details"
       },
+      "sizes": {
+        "title": "Pieces by size",
+        "rejectsTitle": "Rejects by size",
+        "plan": "Plan",
+        "total": "Total",
+        "available": "Available",
+        "differs": "Differs from plan",
+        "enterPieces": "Enter pieces by size",
+        "planChanged": "The size breakdown changed. The grid was reloaded, please check it and save again."
+      },
       "endConfirmation": {
         "completedQuantity": "Completed Quantity",
         "wastedQuantity": "Wasted Quantity",

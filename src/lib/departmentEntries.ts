@@ -379,8 +379,10 @@ export async function submitEndForVerification(params: {
   quantityCompleted: number;
   quantityWasted: number;
   notes?: string | null;
+  /** `{ sizes_completed }` or `{ sizes_wasted }` for a batch with a size plan. */
+  sizes?: Record<string, Record<string, number>>;
 }) {
-  const { batchId, department, workerId, styleNumber, quantityCompleted, quantityWasted, notes } = params;
+  const { batchId, department, workerId, styleNumber, quantityCompleted, quantityWasted, notes, sizes } = params;
 
   const { error: statusError } = await supabase
     .from("batch_department_status")
@@ -399,6 +401,7 @@ export async function submitEndForVerification(params: {
       quantity_completed: quantityCompleted,
       quantity_wasted: quantityWasted,
       notes: notes || null,
+      ...sizes,
     },
   });
   if (msgError) throw msgError;

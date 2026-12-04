@@ -366,6 +366,16 @@
         "selectItemOptional": "Item muntakhib karein (ikhtiyari)",
         "selectBundleCartonDetails": "Bundle muntakhib karein aur carton ki tafseelat darj karein"
       },
+      "sizes": {
+        "title": "Size ke mutabiq pieces",
+        "rejectsTitle": "Size ke mutabiq rejects",
+        "plan": "Plan",
+        "total": "Kul",
+        "available": "Dastiyab",
+        "differs": "Plan se mukhtalif",
+        "enterPieces": "Size ke mutabiq pieces darj karein",
+        "planChanged": "Size ki taqseem badal gayi hai. Grid dobara load ho gaya hai, dekh kar dobara save karein."
+      },
       "endConfirmation": {
         "completedQuantity": "Mukammal Miqdaar",
         "wastedQuantity": "Zaya Shuda Miqdaar",

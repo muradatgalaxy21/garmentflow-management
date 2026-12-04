@@ -366,6 +366,16 @@
         "selectItemOptional": "آئٹم منتخب کریں (اختیاری)",
         "selectBundleCartonDetails": "بنڈل منتخب کریں اور کارٹن کی تفصیلات درج کریں"
       },
+      "sizes": {
+        "title": "سائز کے مطابق پیسز",
+        "rejectsTitle": "سائز کے مطابق ریجیکٹس",
+        "plan": "پلان",
+        "total": "کل",
+        "available": "دستیاب",
+        "differs": "پلان سے مختلف",
+        "enterPieces": "سائز کے مطابق پیسز درج کریں",
+        "planChanged": "سائز کی تقسیم بدل گئی ہے۔ گرڈ دوبارہ لوڈ ہو گیا ہے، دیکھ کر دوبارہ محفوظ کریں۔"
+      },
       "endConfirmation": {
         "completedQuantity": "مکمل مقدار",
         "wastedQuantity": "ضائع شدہ مقدار",

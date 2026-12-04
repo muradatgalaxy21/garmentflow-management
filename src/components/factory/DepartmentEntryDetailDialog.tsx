@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Trash2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/i18n/useTranslation";
+import { formatSizes } from "@/lib/sizes";
 import { DEPARTMENT_LABELS, entryCost, type Department, type EntryStage } from "@/lib/departmentEntries";
 
 export interface DepartmentEntryDetail {
@@ -55,6 +56,8 @@ export default function DepartmentEntryDetailDialog({
                     <span className="font-semibold text-slate-800">
                       {value === null || value === undefined || value === ""
                         ? "—"
+                        : key.startsWith("sizes_") && typeof value === "object"
+                        ? formatSizes(value as Record<string, number>)
                         : typeof value === "object"
                         ? JSON.stringify(value)
                         : String(value)}
