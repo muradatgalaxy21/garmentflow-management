@@ -24,7 +24,7 @@ const today = new Date().toISOString().slice(0, 10);
   const [w1, w2] = wr.map((r) => r.user_id);
   const { data: order } = await svc.from("orders").select("id").limit(1).single();
   const { data: batch, error: bErr } = await svc.from("production_batches")
-    .insert({ order_id: order.id, style_number: `VERIFY-OFFICE-${Date.now()}`, total_quantity: 100 }).select("id").single();
+    .insert({ order_id: order.id, style_number: `VERIFY-OFFICE-${Date.now()}`, total_quantity: 100, size_plan: [{ size: "S", qty: 50 }, { size: "M", qty: 50 }] }).select("id").single();
   if (bErr) throw bErr;
   const B = batch.id;
   let tempRate = false;

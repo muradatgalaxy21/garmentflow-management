@@ -161,7 +161,7 @@ async function main() {
     const { data: found } = await admin.from("production_batches").select("id").eq("style_number", style).maybeSingle();
     if (found) return found.id as string;
     const row = await must(`batch ${style}`, admin.from("production_batches")
-      .insert({ style_number: style, order_id: orderIds[order], total_quantity: qty, status, material_item_id: itemIds["MK-FAB-JER"] })
+      .insert({ style_number: style, order_id: orderIds[order], total_quantity: qty, size_plan: [{ size: "S", qty: qty - Math.floor(qty / 2) }, { size: "M", qty: Math.floor(qty / 2) }], status, material_item_id: itemIds["MK-FAB-JER"] })
       .select("id").single());
     return row.id as string;
   }

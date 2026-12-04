@@ -158,6 +158,8 @@ export default function RfqInbox() {
         order_id: newOrder.id,
         style_number: styleNum,
         total_quantity: newOrder.quantity,
+        // Sizes are mandatory on new batches; an RFQ has none, so start with one "ALL" line the owner edits on the batch.
+        size_plan: [{ size: "ALL", qty: newOrder.quantity }],
         status: "in_progress",
       });
 

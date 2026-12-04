@@ -175,7 +175,7 @@ async function issue(by, purpose, target, code) {
 
     // history row to prove it survives removal
     const { data: order } = await svc.from("orders").select("id").limit(1).single();
-    const { data: batch } = await svc.from("production_batches").insert({ order_id: order.id, style_number: `VERIFY-UM-${tag}`, total_quantity: 10 }).select("id").single();
+    const { data: batch } = await svc.from("production_batches").insert({ order_id: order.id, style_number: `VERIFY-UM-${tag}`, total_quantity: 10, size_plan: [{ size: "ALL", qty: 10 }] }).select("id").single();
     const hist = await svc.from("department_entries").insert({ department: "press", batch_id: batch.id, worker_id: w2.id, stage: "start", payload: {}, entered_by: w2.id, work_date: new Date().toISOString().slice(0, 10) }).select("id").single();
     ok(!hist.error, "history row created for worker 2 " + (hist.error?.message ?? ""));
 

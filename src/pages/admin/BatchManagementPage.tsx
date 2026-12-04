@@ -45,21 +45,24 @@ import {
 } from "@/lib/batchState";
 import { z } from "zod";
 import { fetchPublicAppSettings } from "@/lib/settings";
+import { SizePlanEditor } from "@/components/admin/SizePlanEditor";
+import { asPlan, copyPlan, normalizePlan, planToDrafts, planTotal, validatePlan, type SizeDraft } from "@/lib/sizes";
 
 const batchSchema = z.object({
   order_id: z.string().uuid("Select an order"),
   style_number: z.string().trim().min(1, "Style number required").max(100),
-  total_quantity: z.coerce.number().int().positive("Quantity must be positive"),
   material_item_id: z.string().optional(),
 });
 
-const emptyBatchRow = { style_number: "", total_quantity: "", material_item_id: "" };
+// Quantity is no longer typed: it is the sum of the size plan (DB-enforced).
+const emptyBatchRow = { style_number: "", material_item_id: "", sizes: [{ size: "", qty: "" }] as SizeDraft[] };
 
 interface Batch {
   id: string;
   order_id: string;
   style_number: string;
   total_quantity: number;
+  size_plan: unknown;
   status: string;
   qr_code_hash: string;
   material_item_id: string | null;
@@ -138,6 +141,10 @@ export default function BatchManagementPage() {
   const [deptRatesOpen, setDeptRatesOpen] = useState(false);
   const [packRatioBatch, setPackRatioBatch] = useState<Batch | null>(null);
   const [packRatioRows, setPackRatioRows] = useState<{ size: string; qty: string }[]>([]);
+  const packRatioPlan = asPlan(packRatioBatch?.size_plan);
+  const [sizesBatch, setSizesBatch] = useState<Batch | null>(null);
+  const [sizesRows, setSizesRows] = useState<SizeDraft[]>([]);
+  const [sizesBusy, setSizesBusy] = useState(false);
   const [deptRates, setDeptRates] = useState<DeptRate[]>([]);
   const [newRateDept, setNewRateDept] = useState<RateDept>("printing");
   const [newRateLabel, setNewRateLabel] = useState("");
@@ -245,10 +252,18 @@ export default function BatchManagementPage() {
         toast({ title: "Invalid input", description: where + parsed.error.issues[0].message, variant: "destructive" });
         return;
       }
+      const planErr = validatePlan(row.sizes);
+      if (planErr) {
+        const where = newRows.length > 1 ? `Batch ${i + 1}: ` : "";
+        toast({ title: "Invalid sizes", description: where + planErr, variant: "destructive" });
+        return;
+      }
+      const size_plan = normalizePlan(row.sizes);
       batchRows.push({
         order_id: parsed.data.order_id,
         style_number: parsed.data.style_number,
-        total_quantity: parsed.data.total_quantity,
+        size_plan,
+        total_quantity: planTotal(size_plan),
         material_item_id: parsed.data.material_item_id || null,
       });
     }
@@ -625,6 +640,42 @@ export default function BatchManagementPage() {
     const ratio = (data?.ratio as Record<string, number>) ?? {};
     const rows = Object.entries(ratio).map(([size, qty]) => ({ size, qty: String(qty) }));
     setPackRatioRows(rows.length > 0 ? rows : [{ size: "", qty: "" }]);
+  };
+
+  const openEditSizes = (batch: Batch) => {
+    const drafts = planToDrafts(batch.size_plan);
+    setSizesRows(drafts.length > 0 ? drafts : [{ size: "", qty: "" }]);
+    setSizesBatch(batch);
+  };
+
+  // One UPDATE of size_plan + total_quantity (the DB trigger checks they agree, the batch is in progress, Pack Ratio labels).
+  const saveSizes = async () => {
+    if (!sizesBatch) return;
+    const err = validatePlan(sizesRows);
+    if (err) { toast({ title: "Invalid sizes", description: err, variant: "destructive" }); return; }
+    const size_plan = normalizePlan(sizesRows);
+    const total = planTotal(size_plan);
+    if (total !== sizesBatch.total_quantity) {
+      const ok = await confirm({
+        title: "Change the batch quantity?",
+        description: "The batch quantity is the sum of its sizes, so this edit changes it.",
+        details: [["Quantity now", sizesBatch.total_quantity.toLocaleString()], ["Quantity after", total.toLocaleString()]],
+        confirmLabel: "Save sizes",
+      });
+      if (!ok) return;
+    }
+    setSizesBusy(true);
+    const { error } = await supabase.from("production_batches").update({ size_plan, total_quantity: total }).eq("id", sizesBatch.id);
+    setSizesBusy(false);
+    if (error) {
+      toast({ title: "Could not save sizes", description: error.message, variant: "destructive" });
+      return;
+    }
+    toast({ title: "Sizes saved" });
+    const updated = { ...sizesBatch, size_plan, total_quantity: total };
+    if (selectedBatch?.id === sizesBatch.id) setSelectedBatch(updated);
+    setSizesBatch(null);
+    load();
   };
 
   const savePackRatio = async () => {
@@ -1042,7 +1093,13 @@ export default function BatchManagementPage() {
                   </div>
                   <div>
                     <Label className="text-xs" htmlFor={`qty-${i}`}>Quantity</Label>
-                    <Input id={`qty-${i}`} type="number" min="1" required className="mt-1" placeholder="e.g. 500" value={row.total_quantity} onChange={(e) => setNewRow(i, { total_quantity: e.target.value })} />
+                    <Input id={`qty-${i}`} readOnly tabIndex={-1} className="mt-1 bg-muted" value={planTotal(row.sizes) || ""} placeholder="= sizes" />
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-xs">Sizes (required)</Label>
+                  <div className="mt-1">
+                    <SizePlanEditor idPrefix={`sz-${i}`} rows={row.sizes} onChange={(sizes) => setNewRow(i, { sizes })} />
                   </div>
                 </div>
                 <div>
@@ -1063,12 +1120,12 @@ export default function BatchManagementPage() {
                 </div>
               </div>
             ))}
-            {/* A new row repeats the last quantity and material; only the style number changes. */}
-            <Button type="button" variant="outline" className="w-full" onClick={() => setNewRows((prev) => [...prev, { ...prev[prev.length - 1], style_number: "" }])}>
+            {/* A new row repeats the last material, sizes and quantities; only the style number changes. */}
+            <Button type="button" variant="outline" className="w-full" onClick={() => setNewRows((prev) => [...prev, { ...prev[prev.length - 1], sizes: copyPlan(prev[prev.length - 1].sizes), style_number: "" }])}>
               <Plus className="w-4 h-4 mr-2" /> Add another batch
             </Button>
             <DialogFooter>
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving || newRows.some((r) => validatePlan(r.sizes) !== null)}>
                 {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                 {newRows.length === 1 ? "Create Batch" : `Create ${newRows.length} Batches`}
               </Button>
@@ -1143,9 +1200,25 @@ export default function BatchManagementPage() {
         </DialogContent>
       </Dialog>
 
+      {/* Edit sizes dialog (plans/05-size-tracking.md) */}
+      <Dialog open={!!sizesBatch} onOpenChange={(o) => { if (!o && !sizesBusy) setSizesBatch(null); }}>
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{asPlan(sizesBatch?.size_plan) ? "Edit sizes" : "Add sizes"} — {sizesBatch?.style_number}</DialogTitle>
+          </DialogHeader>
+          <SizePlanEditor idPrefix="edit-sz" rows={sizesRows} onChange={setSizesRows} />
+          <p className="text-xs text-muted-foreground">The batch quantity becomes the total of the sizes.</p>
+          <DialogFooter>
+            <Button onClick={saveSizes} disabled={sizesBusy || validatePlan(sizesRows) !== null}>
+              {sizesBusy && <Loader2 className="w-4 h-4 mr-2 animate-spin" />} Save sizes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Pack Ratio Dialog (stage 12 config — size/color mix per carton) */}
       <Dialog open={!!packRatioBatch} onOpenChange={(o) => !o && setPackRatioBatch(null)}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-sm max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Boxes className="w-5 h-5 text-purple-500" /> Pack Ratio — {packRatioBatch?.style_number}
@@ -1157,11 +1230,20 @@ export default function BatchManagementPage() {
           <div className="space-y-2">
             {packRatioRows.map((row, i) => (
               <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-2">
-                <Input
-                  placeholder="Size (e.g. S)"
-                  value={row.size}
-                  onChange={(e) => setPackRatioRows((prev) => prev.map((r, idx) => idx === i ? { ...r, size: e.target.value } : r))}
-                />
+                {packRatioPlan ? (
+                  <Select value={row.size} onValueChange={(v) => setPackRatioRows((prev) => prev.map((r, idx) => idx === i ? { ...r, size: v } : r))}>
+                    <SelectTrigger aria-label={`Size for row ${i + 1}`}><SelectValue placeholder="Size" /></SelectTrigger>
+                    <SelectContent>
+                      {packRatioPlan.map((p) => <SelectItem key={p.size} value={p.size}>{p.size}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    placeholder="Size (e.g. S)"
+                    value={row.size}
+                    onChange={(e) => setPackRatioRows((prev) => prev.map((r, idx) => idx === i ? { ...r, size: e.target.value } : r))}
+                  />
+                )}
                 <Input
                   type="number" min="1" placeholder="Qty"
                   value={row.qty}
@@ -1409,6 +1491,34 @@ export default function BatchManagementPage() {
                         )}
                       </div>
                     </div>
+                  </section>
+
+                  <section className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="admin-section-title font-semibold text-foreground">Sizes</h3>
+                      {can("batches.update") && selectedBatch.status === "in_progress" && (
+                        <Button size="sm" variant="outline" onClick={() => openEditSizes(selectedBatch)}>
+                          {asPlan(selectedBatch.size_plan) ? "Edit sizes" : "Add sizes"}
+                        </Button>
+                      )}
+                    </div>
+                    {(() => {
+                      const plan = asPlan(selectedBatch.size_plan);
+                      if (!plan) return <p className="text-sm text-muted-foreground">No size breakdown</p>;
+                      // Session 5: SizeReconcileTable (Plan / Cut / Reject / Packed / Difference) replaces this list.
+                      return (
+                        <div className="divide-y rounded-md border text-sm">
+                          {plan.map((p) => (
+                            <div key={p.size} className="flex justify-between px-3 py-1.5">
+                              <span>{p.size}</span><span className="tabular-nums">{p.qty.toLocaleString()}</span>
+                            </div>
+                          ))}
+                          <div className="flex justify-between px-3 py-1.5 font-medium">
+                            <span>Total</span><span className="tabular-nums">{planTotal(plan).toLocaleString()}</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </section>
 
                   <section className="space-y-2">
