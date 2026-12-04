@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Plus, Loader2, QrCode, Printer, Settings, Eye, Users, Coins, Trash2, Ban, Boxes, X, Layers,
-  CheckCircle2, Circle, CircleDot, Truck, PauseCircle, PlayCircle, ChevronRight,
+  CheckCircle2, Circle, CircleDot, Truck, PauseCircle, PlayCircle, ChevronRight, PackagePlus,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -40,7 +40,7 @@ import { DEPARTMENT_LABELS, type Department } from "@/lib/departmentEntries";
 import { fetchUnrated, repriceUnrated } from "@/lib/unratedWork";
 import { SKIP_LABELS, setStageSkip, undoStageSkip, type SkipReason } from "@/lib/officeEntry";
 import {
-  STAGES, STATE_LABELS, batchProgress, batchState, isoDay, matchesDue,
+  STAGES, STATE_LABELS, accessoriesTiming, batchProgress, batchState, isoDay, matchesDue,
   type BatchStateKey, type BlockReason, type DeptRow, type DueFilter,
 } from "@/lib/batchState";
 import { z } from "zod";
@@ -84,7 +84,7 @@ interface TrackingEntry {
   quantity_completed: number; quantity_wasted: number;
   notes: string | null; created_at: string;
 }
-interface DeptLog { id: string; department: string; stage: string; worker_name: string; created_at: string; entered_by: string | null; work_date: string | null; }
+interface DeptLog { id: string; department: string; stage: string; worker_name: string; created_at: string; entered_by: string | null; work_date: string | null; arrival: string | null; }
 
 const STATE_TONE: Record<BatchStateKey, Tone> = {
   not_started: "neutral", in_progress: "info", blocked: "warning", paused: "warning", ready: "success", completed: "success", cancelled: "neutral",
@@ -107,7 +107,7 @@ export default function BatchManagementPage() {
   const [stalled, setStalled] = useState<Set<string>>(new Set());
   const [dispatches, setDispatches] = useState<Dispatch[]>([]);
   const navigate = useNavigate();
-  const openEntry = (b: Batch) => navigate(`/admin/manager-entry?batch=${b.id}`);
+  const openEntry = (b: Batch, dept?: Department) => navigate(`/admin/manager-entry?batch=${b.id}${dept ? `&dept=${dept}` : ""}`);
   const [skipTarget, setSkipTarget] = useState<{ batch: Batch; label: string; department: Department } | null>(null);
   const [skipReason, setSkipReason] = useState<SkipReason>("before_system");
   const [skipNote, setSkipNote] = useState("");
@@ -132,6 +132,7 @@ export default function BatchManagementPage() {
   const [qrBatch, setQrBatch] = useState<Batch | null>(null);
   const [timeline, setTimeline] = useState<TrackingEntry[]>([]);
   const [deptLogs, setDeptLogs] = useState<DeptLog[]>([]);
+  const [fabricAt, setFabricAt] = useState<string | null>(null); // first fabric arrival for the open batch
   const [detailRatio, setDetailRatio] = useState<Record<string, number> | null>(null);
   const [rates, setRates] = useState<Record<string, string>>({});
   const [panelRates, setPanelRates] = useState<{ id?: string; label: string; rate: string }[]>([]);
@@ -166,7 +167,7 @@ export default function BatchManagementPage() {
         supabase.from("orders").select("id, order_number, product_summary, party_name, expected_delivery"),
         supabase.from("inventory_items").select("id, name, sku, quantity_on_hand, reorder_level"),
         supabase.from("production_phases").select("id, name, sequence_order").order("sequence_order"),
-        supabase.from("batch_department_status").select("batch_id, department, status, start_verification_status, end_verification_status, skip_reason"),
+        supabase.from("batch_department_status").select("batch_id, department, status, start_verification_status, end_verification_status, skip_reason, opened_at, closed_at"),
         supabase.from("department_entries").select("batch_id, inventory_item_id").not("inventory_item_id", "is", null),
         supabase.from("batch_tracking").select("batch_id").gte("created_at", since),
         supabase.from("department_entries").select("batch_id").gte("created_at", since),
@@ -485,6 +486,7 @@ export default function BatchManagementPage() {
     setSelectedBatch(batch);
     setTimeline([]);
     setDeptLogs([]);
+    setFabricAt(null);
     setDetailRatio(null);
     const [{ data: tracking }, { data: entries }, { data: ratio }] = await Promise.all([
       supabase
@@ -494,7 +496,7 @@ export default function BatchManagementPage() {
         .order("created_at", { ascending: false }),
       supabase
         .from("department_entries")
-        .select("id, department, stage, worker_id, created_at, entered_by, work_date")
+        .select("id, department, stage, worker_id, created_at, entered_by, work_date, payload")
         .eq("batch_id", batch.id)
         .order("created_at", { ascending: false }),
       supabase.from("batch_pack_ratios").select("ratio").eq("batch_id", batch.id).maybeSingle(),
@@ -519,16 +521,27 @@ export default function BatchManagementPage() {
         created_at: t.created_at,
       }))
     );
+    const arrivalOf = (p: unknown) => {
+      const a = (p ?? {}) as Record<string, unknown>;
+      return a.arrival === true ? a : null;
+    };
+    const fabric = (entries ?? []).filter((e) => arrivalOf(e.payload)?.category === "fabric").map((e) => e.work_date ?? e.created_at).sort();
+    setFabricAt(fabric[0] ?? null);
     setDeptLogs(
-      (entries ?? []).map((e) => ({
-        id: e.id,
-        department: DEPARTMENT_LABELS[e.department as Department] ?? e.department,
-        stage: e.stage,
-        worker_name: workerMap.get(e.worker_id) ?? "—",
-        created_at: e.created_at,
-        entered_by: e.entered_by ? workerMap.get(e.entered_by) ?? "office" : null,
-        work_date: e.work_date,
-      }))
+      (entries ?? []).map((e) => {
+        const a = arrivalOf(e.payload);
+        return {
+          id: e.id,
+          department: DEPARTMENT_LABELS[e.department as Department] ?? e.department,
+          stage: a ? "Arrival" : e.stage === "end" ? "End" : "Start",
+          // Office accessories arrivals may have no worker.
+          worker_name: e.worker_id ? workerMap.get(e.worker_id) ?? "—" : "Entered by admin",
+          created_at: e.created_at,
+          entered_by: e.worker_id && e.entered_by ? workerMap.get(e.entered_by) ?? "office" : null,
+          work_date: e.work_date,
+          arrival: a ? `${a.item_name} · ${a.quantity} ${a.unit}` : null,
+        };
+      })
     );
   };
 
@@ -998,6 +1011,9 @@ export default function BatchManagementPage() {
                           <DropdownMenuItem onSelect={() => showQr(b)}><QrCode /> QR labels</DropdownMenuItem>
                           {can("rates.manage") && <DropdownMenuItem onSelect={() => openRateDialog(b)}><Settings /> Piece rates</DropdownMenuItem>}
                           {can("batches.update") && <DropdownMenuItem onSelect={() => openPackRatio(b)}><Boxes /> Pack ratio</DropdownMenuItem>}
+                          {can("batches.update") && !finished && r.state !== "paused" && (
+                            <DropdownMenuItem onSelect={() => openEntry(b, "accessories")}><PackagePlus /> Accessories arrivals</DropdownMenuItem>
+                          )}
                           {can("batches.update") && r.state === "ready" && (
                             <DropdownMenuItem onSelect={() => completeBatch(b)}><CheckCircle2 /> Mark completed</DropdownMenuItem>
                           )}
@@ -1366,6 +1382,8 @@ export default function BatchManagementPage() {
                                     <Button size="sm" variant="link" className="h-auto p-0 text-xs" onClick={() => undoSkip(selectedBatch, skipped.department as Department, s.label)}>Undo</Button>
                                   )}
                                 </>
+                              ) : s.key === "accessories" && s.status !== "none" ? (
+                                accessoriesTiming((deptRows.get(selectedBatch.id) ?? []).find((d) => d.department === "accessories"), fabricAt)
                               ) : s.status === "done" ? "Done" : s.status === "open" ? "In progress" : isAdmin && !finished ? (
                                 <Button size="sm" variant="link" className="h-auto p-0 text-xs" onClick={() => { setSkipReason("before_system"); setSkipNote(""); setSkipTarget({ batch: selectedBatch, label: s.label, department: s.departments[0] }); }}>
                                   Mark done / not needed
@@ -1388,7 +1406,7 @@ export default function BatchManagementPage() {
                           <ul className="divide-y divide-border rounded-md border border-border">
                             {deptLogs.map((e) => (
                               <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-3 px-3 py-2">
-                                <span className="text-foreground">{e.department} <span className="text-muted-foreground">· {e.stage === "end" ? "End" : "Start"} · {e.worker_name}{e.entered_by && <> · entered by {e.entered_by}</>}</span></span>
+                                <span className="text-foreground">{e.department} <span className="text-muted-foreground">· {e.stage}{e.arrival && <> · {e.arrival}</>} · {e.worker_name}{e.entered_by && <> · entered by {e.entered_by}</>}</span></span>
                                 <span className="text-xs text-muted-foreground">{e.work_date ? <>Work {fmtDate(e.work_date)} · saved </> : null}{fmtDateTime(e.created_at)}</span>
                               </li>
                             ))}

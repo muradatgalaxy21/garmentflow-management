@@ -2,17 +2,17 @@ import { describe, it, expect, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
-import { OFFICE_DEPARTMENTS, defaultRateLabel, rateMode, slipTotals, validateOfficeSlip, type OfficeRow } from "@/lib/officeEntry";
+import { OFFICE_DEPARTMENTS, defaultRateLabel, findExactMatches, rateMode, slipTotals, validateArrival, validateOfficeSlip, type OfficeRow } from "@/lib/officeEntry";
 
 const base = { department: "press" as const, workDate: "2026-11-27", today: "2026-11-28", hasPanelRates: false };
 const row = (p: Partial<OfficeRow> = {}): OfficeRow => ({ worker_id: "w1", completed: 10, wasted: 0, panel_rate_id: null, ...p });
 
 describe("office entry (Manager Entry)", () => {
-  it("covers every department except accessories", () => {
-    expect(OFFICE_DEPARTMENTS).not.toContain("accessories");
+  it("covers every department, accessories included (arrival form)", () => {
+    expect(OFFICE_DEPARTMENTS).toContain("accessories");
     expect(OFFICE_DEPARTMENTS).toContain("cutting");
     expect(OFFICE_DEPARTMENTS).toContain("packing");
-    expect(OFFICE_DEPARTMENTS).toHaveLength(12);
+    expect(OFFICE_DEPARTMENTS).toHaveLength(13);
   });
 
   it("picks the rate source per department", () => {
@@ -78,5 +78,37 @@ describe("pending office rows count for nothing until accepted", () => {
     expect(end({ office_entry: true, quantity_completed: 40 })).toBeNull();
     expect(end({ office_entry: true, accepted: true, quantity_completed: 40 })).toBe(40);
     expect(end({ quantity_completed: 12 })).toBe(12);
+  });
+});
+
+describe("accessories arrivals", () => {
+  const items = [
+    { id: "a", name: "YKK zip 7in black", category: "accessory", unit: "pcs", attributes: { type: "Zippers" } },
+    { id: "b", name: " ykk ZIP 7in black ", category: "accessory", unit: "pcs", attributes: { type: "zippers" } },
+    { id: "c", name: "YKK zip 7in black", category: "accessory", unit: "pcs", attributes: { type: "Waterproof zippers" } },
+    { id: "d", name: "Fleece navy", category: "fabric", unit: "meters", attributes: {} },
+  ];
+
+  it("matches on category + type + name, case and spaces ignored", () => {
+    expect(findExactMatches(items, { category: "accessory", type: "Zippers", name: "ykk zip 7in BLACK" }).map((i) => i.id)).toEqual(["a", "b"]);
+    expect(findExactMatches(items, { category: "accessory", type: "Buttons", name: "YKK zip 7in black" })).toEqual([]);
+    expect(findExactMatches(items, { category: "fabric", type: "ignored", name: "fleece NAVY" }).map((i) => i.id)).toEqual(["d"]);
+    expect(findExactMatches(items, { category: "fabric", type: "", name: "Fleece" })).toEqual([]);
+  });
+
+  const ok = { itemId: "a", newItem: null, quantity: 5, workDate: "2026-12-04", today: "2026-12-04" };
+  const fresh = { name: "Eyelet 10mm", category: "accessory" as const, type: "Eyelets", unit: "pcs", unit_cost: null };
+
+  it("validates an arrival like submit_accessory_arrival", () => {
+    expect(validateArrival(ok)).toBeNull();
+    expect(validateArrival({ ...ok, itemId: null, newItem: fresh })).toBeNull();
+    expect(validateArrival({ ...ok, itemId: null })).toMatch(/Pick the item/);
+    expect(validateArrival({ ...ok, quantity: 0 })).toMatch(/more than 0/);
+    expect(validateArrival({ ...ok, quantity: NaN })).toMatch(/more than 0/);
+    expect(validateArrival({ ...ok, workDate: "2026-12-05" })).toMatch(/future/);
+    expect(validateArrival({ ...ok, itemId: null, newItem: { ...fresh, name: " " } })).toMatch(/name/);
+    expect(validateArrival({ ...ok, itemId: null, newItem: { ...fresh, type: "" } })).toMatch(/type/);
+    expect(validateArrival({ ...ok, itemId: null, newItem: { ...fresh, category: "fabric", type: "" } })).toBeNull();
+    expect(validateArrival({ ...ok, itemId: null, newItem: { ...fresh, unit_cost: -1 } })).toMatch(/negative/);
   });
 });

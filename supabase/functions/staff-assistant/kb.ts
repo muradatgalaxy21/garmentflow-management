@@ -11,7 +11,7 @@ export const KB = `
 
 ## Production flow (department order)
 1 Accessories → 2 Cutting → 3 Sticker / Printing / Embroidery (any of the three, in parallel) → 4 Quality → 5 Lot Bundling → 6 Stitching (sub-departments: Singer, Overlock, Flatlock, Lock Stitch) → 7 Button Ops → 8 Clipping → 9 Press → 10 Quality Final → 11 Packing → Dispatch.
-A department can only start when the earlier step is closed.
+A department can only start when the earlier step is closed. Exception: Accessories never locks anything. Cutting can start any time; the owner decides when.
 
 ## Worker: logging work (Log Entry)
 1. Open Log Entry and scan the batch QR card. Use the START QR when you begin and the END QR when you finish.
@@ -44,7 +44,8 @@ Top up an existing accessory or register a new variant. Fabric restock is admin/
 - Sizes: a batch holds only its total quantity; per-size counts are not tracked yet (Pack Ratio only sets the carton size mix).
 - Delete batches (needs Batches delete permission): one batch from its "..." menu (type the style number), or tick several (or "Select all", which picks only the batches the filters show) and "Delete selected", then type DELETE. A batch with worker work logged is never deleted: it is skipped and named; cancel it instead to keep its history. Deleting cannot be undone.
 - Piece Rates and Department Rates set what workers earn per piece. Only people with the "Piece & department rates: Manage" permission can change them. Pack Ratio sets the size mix.
-- Manager Entry (manual entry from a supervisor's paper slip): sidebar Manager Entry (or Manager Entry on a batch). Pick batch, department, work date (past dates allowed), then one row per worker: pieces done, wasted (cutting: panel + panels done). Tick "Department finished" on the last slip. Saving sends it to the owner's Inbox; ONLY the owner (admin) accepts (pay counts, department closes if ticked) or denies (rows deleted). Needs Batches edit permission. Accessories is not entered here.
+- Manager Entry (manual entry from a supervisor's paper slip): sidebar Manager Entry (or Manager Entry on a batch). Pick batch, department, work date (past dates allowed), then one row per worker: pieces done, wasted (cutting: panel + panels done). Tick "Department finished" on the last slip. Saving sends it to the owner's Inbox; ONLY the owner (admin) accepts (pay counts, department closes if ticked) or denies (rows deleted). Needs Batches edit permission.
+- Accessories in Manager Entry (or the batch's ⋯ menu > Accessories arrivals): "Start accessories" starts the clock when the team begins finding accessories. Each item that arrives (zip, eyelet, fabric…) is saved one at a time: pick Accessory (with type) or Fabric, type the name, pick the matching Inventory item, or "Create new item" (unit, optional unit cost) when none matches. Enter the quantity in the item's unit and the arrival date. Worker is optional; with none it shows "Entered by admin". Saving adds the stock to Inventory straight away (no Inbox step), tagged to the batch's order; leftovers can be used on other orders. Tick "This was the last item" or press "All received" to close Accessories. Arrivals can still be saved after that. Time in Accessories shows in batch detail (start, fabric arrived, all in, days) and on Pipeline Status (days under the Accessories badge). Inventory item detail lists "Arrived for orders".
 - Running orders / stages a batch does not use: on the batch detail, the owner uses "Mark done / not needed" on a stage (Done before system, or Not needed). No pieces, no pay; undoable. Needed so the next department's gate opens.
 - Cancel batch asks for confirmation and can be undone for 10 minutes.
 

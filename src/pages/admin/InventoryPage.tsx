@@ -110,6 +110,7 @@ export default function InventoryPage() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [movements, setMovements] = useState<Movement[]>([]);
   const [movementsLoading, setMovementsLoading] = useState(false);
+  const [byOrder, setByOrder] = useState<{ order: string; qty: number }[]>([]);
   const [editing, setEditing] = useState<InventoryItem | null>(null);
   const [adding, setAdding] = useState(false);
   const [movement, setMovement] = useState<{ item: InventoryItem; type: "in" | "out" } | null>(null);
@@ -211,7 +212,20 @@ export default function InventoryPage() {
 
   useEffect(() => {
     setMovements([]);
-    if (detailId) loadMovements(detailId);
+    setByOrder([]);
+    if (!detailId) return;
+    loadMovements(detailId);
+    // Accessories arrivals are tagged to the order they came for (leftovers can go to other orders).
+    supabase.from("inventory_movements").select("quantity, orders(order_number, party_name)")
+      .eq("item_id", detailId).eq("type", "in").not("order_id", "is", null)
+      .then(({ data }) => {
+        const sums = new Map<string, number>();
+        for (const m of (data ?? []) as unknown as { quantity: number; orders: { order_number: string | null; party_name: string | null } | null }[]) {
+          const key = [m.orders?.order_number ?? "Order", m.orders?.party_name].filter(Boolean).join(" · ");
+          sums.set(key, (sums.get(key) ?? 0) + Number(m.quantity));
+        }
+        setByOrder([...sums].map(([order, qty]) => ({ order, qty })));
+      });
   }, [detailId]);
 
   const handleSave = async (form: HTMLFormElement, existing?: InventoryItem) => {
@@ -540,6 +554,21 @@ export default function InventoryPage() {
                     </>
                   )}
                 </div>
+
+                {byOrder.length > 0 && (
+                  <section>
+                    <h3 className="mb-2 text-sm font-semibold">Arrived for orders</h3>
+                    <ul className="divide-y divide-border rounded-md border border-border text-sm">
+                      {byOrder.map((o) => (
+                        <li key={o.order} className="flex justify-between gap-2 p-3">
+                          <span>{o.order}</span>
+                          <span className="tabular-nums">{fmtQty(o.qty)} {detail.unit}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-1 text-xs text-muted-foreground">Total received per order. Leftovers can be used on other orders.</p>
+                  </section>
+                )}
 
                 <section>
                   <h3 className="mb-2 text-sm font-semibold">Recent stock movements</h3>

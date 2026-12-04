@@ -2,6 +2,7 @@
 // blocked, and the list filters. Kept out of the page so they can be tested.
 import type { Department } from "@/lib/departmentEntries";
 import { STAGE_GROUPS } from "@/lib/pipelineStatus";
+import { fmtDate } from "@/lib/format";
 
 // One stage list, owned by pipelineStatus.ts (STAGE_GROUPS); flattened here for the Batches page.
 export const STAGES: { key: string; label: string; departments: Department[] }[] = STAGE_GROUPS.flatMap((g) =>
@@ -15,6 +16,29 @@ export interface DeptRow {
   start_verification_status: string; // pending | accepted | denied
   end_verification_status: string; // none | pending | accepted | denied | reprocess
   skip_reason?: string | null; // before_system | not_needed (opening position / stage not used)
+  opened_at?: string | null;
+  closed_at?: string | null;
+}
+
+/** Whole days from `from` to `to` (ISO); `to` defaults to now. Null without a start. */
+export function stageDays(from: string | null | undefined, to?: string | null, now: Date = new Date()): number | null {
+  if (!from) return null;
+  const end = to ? new Date(to) : now;
+  return Math.max(0, Math.floor((end.getTime() - new Date(from).getTime()) / 86_400_000));
+}
+
+const plural = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
+
+/** Accessories line for batch detail: start → fabric arrived → closed, with days. */
+export function accessoriesTiming(row: DeptRow | undefined, fabricAt: string | null, now: Date = new Date()): string {
+  if (!row) return "";
+  if (row.skip_reason) return "Done";
+  const parts = [`Started ${fmtDate(row.opened_at)}`];
+  if (fabricAt) parts.push(`fabric ${fmtDate(fabricAt)}`);
+  const days = stageDays(row.opened_at, row.status === "closed" ? row.closed_at : null, now);
+  if (row.status === "closed") parts.push(`all in ${fmtDate(row.closed_at)}`);
+  if (days !== null) parts.push(row.status === "closed" ? plural(days) : `${plural(days)} so far`);
+  return parts.join(" · ");
 }
 
 export type StageStatus = "done" | "open" | "none";
