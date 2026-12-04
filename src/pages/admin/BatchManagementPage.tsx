@@ -46,6 +46,7 @@ import {
 import { z } from "zod";
 import { fetchPublicAppSettings } from "@/lib/settings";
 import { SizePlanEditor } from "@/components/admin/SizePlanEditor";
+import { SizeReconcileTable } from "@/components/admin/SizeReconcileTable";
 import { asPlan, copyPlan, normalizePlan, planToDrafts, planTotal, validatePlan, type SizeDraft } from "@/lib/sizes";
 
 const batchSchema = z.object({
@@ -1505,19 +1506,7 @@ export default function BatchManagementPage() {
                     {(() => {
                       const plan = asPlan(selectedBatch.size_plan);
                       if (!plan) return <p className="text-sm text-muted-foreground">No size breakdown</p>;
-                      // Session 5: SizeReconcileTable (Plan / Cut / Reject / Packed / Difference) replaces this list.
-                      return (
-                        <div className="divide-y rounded-md border text-sm">
-                          {plan.map((p) => (
-                            <div key={p.size} className="flex justify-between px-3 py-1.5">
-                              <span>{p.size}</span><span className="tabular-nums">{p.qty.toLocaleString()}</span>
-                            </div>
-                          ))}
-                          <div className="flex justify-between px-3 py-1.5 font-medium">
-                            <span>Total</span><span className="tabular-nums">{planTotal(plan).toLocaleString()}</span>
-                          </div>
-                        </div>
-                      );
+                      return <SizeReconcileTable batchId={selectedBatch.id} plan={plan} />;
                     })()}
                   </section>
 

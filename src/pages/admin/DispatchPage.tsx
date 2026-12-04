@@ -16,6 +16,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { DEPARTMENT_LABELS, QUALITY_VERDICT_LABELS, generateBatchReport, type BatchReport } from "@/lib/departmentEntries";
 import { formatBatchIdentity } from "@/lib/batchIdentity";
 import { fmtDate } from "@/lib/format";
+import { SizeReconcileTable } from "@/components/admin/SizeReconcileTable";
+import { asPlan, type SizeRow } from "@/lib/sizes";
 import { dispatchableBatches, type DispatchAvailability } from "@/lib/dispatch";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { EmptyState } from "@/components/admin/EmptyState";
@@ -62,6 +64,7 @@ export default function DispatchPage() {
   const [reportBatchId, setReportBatchId] = useState("");
   const [report, setReport] = useState<BatchReport | null>(null);
   const [loadingReport, setLoadingReport] = useState(false);
+  const [reportPlan, setReportPlan] = useState<SizeRow[] | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -136,9 +139,14 @@ export default function DispatchPage() {
 
   const loadReport = async (id: string) => {
     setReportBatchId(id);
-    if (!id) { setReport(null); return; }
+    if (!id) { setReport(null); setReportPlan(null); return; }
     setLoadingReport(true);
-    setReport(await generateBatchReport(id));
+    const [r, b] = await Promise.all([
+      generateBatchReport(id),
+      supabase.from("production_batches").select("size_plan").eq("id", id).maybeSingle(),
+    ]);
+    setReportPlan(asPlan(b.data?.size_plan));
+    setReport(r);
     setLoadingReport(false);
   };
 
@@ -241,6 +249,7 @@ export default function DispatchPage() {
                   {report.qualityVerdicts.reject} rejected
                 </StatusBadge>
               </div>
+              {reportPlan && <SizeReconcileTable batchId={reportBatchId} plan={reportPlan} />}
               {report.departments.length === 0 ? (
                 <p className="text-sm text-muted-foreground py-4 text-center">No stage entries logged yet for this batch.</p>
               ) : (

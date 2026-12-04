@@ -237,3 +237,10 @@ Order is 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7. Sessions 2 and 3 are independent of ea
 - Tests: `end-pay.test.ts` extended (sizes do not change piece count or cost; `sizes_*` not in `PIECE_COUNT_KEYS` / `REPORT_NUMERIC_KEYS`). `npm test` 129 pass; `tsc` clean; verify script 89 PASS 0 FAIL.
 - Not checked in a browser (no worker session or batch with an open department set up by the agent): grid at 375px in Roman Urdu and Urdu needs a manual pass on `dev-test`.
 - Choices: (1) no new Save-disabled state on sum 0, the existing "enter completed or wasted" check is reused with sizes wording; (2) plan-changed detection is a regex on the DB message (size|plan); (3) if reading plan/actuals fails, the form shows an error toast and falls back to the plain form (the DB then refuses a planned batch).
+
+## 2026-12-04 19:00 — Session 5: Reconcile report (done, no migration)
+- `src/lib/sizeReconcile.ts`: pure `reconcileSizes(plan, entries, deptStatuses)` and `sizesShort(result)` (for session 7's chip). Rows = END rows of cutting / quality_final / packing minus `isPendingOfficeRow`; plan order then extra labels; Unsized per department (total minus sized sum) only when non-zero; totals row.
+- "Closed" = a `batch_department_status` row for the department with `status = 'closed'` and no `skip_reason` (a skipped stage is not a real close, so no false red). Red Cut only when Cutting closed and Cut < Plan; red Difference only when Packing closed and Packed < Plan; over-plan amber; nothing coloured otherwise (empty cells show a dash).
+- `SizeReconcileTable.tsx` fetches the batch's END rows and stage status itself (props: `batchId`, `plan`), horizontal scroll inside the card. Used in the batch detail Sizes section (replaces the read-only list; Edit / Add sizes kept) and in the Dispatch batch report (plan read from `production_batches.size_plan`; dispatch logic untouched).
+- `src/test/size-reconcile.test.ts`: 9 cases. `npm test` 138 pass; `tsc` clean; verify script all PASS on Test.
+- Not checked in a browser (no login available to the agent): table at desktop and 375px needs a manual pass on `dev-test`.
