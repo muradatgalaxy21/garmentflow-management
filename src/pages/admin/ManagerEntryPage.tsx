@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PageHeader } from "@/components/admin/PageHeader";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { AccessoryArrivalForm } from "@/components/admin/AccessoryArrivalForm";
 // Pakistan-local calendar date (the DB checks work_date against Asia/Karachi); finance.today() is UTC.
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
 import { formatBatchIdentity } from "@/lib/batchIdentity";
@@ -44,7 +45,7 @@ export default function ManagerEntryPage() {
   const [batches, setBatches] = useState<BatchOpt[]>([]);
   const [workers, setWorkers] = useState<WorkerOpt[]>([]);
   const [batchId, setBatchId] = useState(params.get("batch") ?? "");
-  const [department, setDepartment] = useState<Department | "">("");
+  const [department, setDepartment] = useState<Department | "">((params.get("dept") as Department | null) ?? "");
   const [workDate, setWorkDate] = useState(today());
   const [rates, setRates] = useState<RateOpt[]>([]);
   const [rateLabel, setRateLabel] = useState<string | null>(null);
@@ -108,7 +109,8 @@ export default function ManagerEntryPage() {
       ]);
       if (!live) return;
       if (blocker) setBlocked(`Previous department "${DEPARTMENT_LABELS[blocker as Department] ?? blocker}" hasn't finished this batch yet.`);
-      else if (status?.status === "closed") setBlocked("This department is already closed for this batch.");
+      // Accessories arrivals are still recorded after "all received" (the stock is real).
+      else if (status?.status === "closed" && department !== "accessories") setBlocked("This department is already closed for this batch.");
       setChecking(false);
     })();
     return () => { live = false; };
@@ -194,7 +196,7 @@ export default function ManagerEntryPage() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="me-date">Work date</Label>
+              <Label htmlFor="me-date">{department === "accessories" ? "Arrival date" : "Work date"}</Label>
               <Input id="me-date" type="date" value={workDate} max={today()} onChange={(e) => setWorkDate(e.target.value)} />
             </div>
           </div>
@@ -214,7 +216,11 @@ export default function ManagerEntryPage() {
             </Alert>
           )}
 
-          {department && !blocked && !checking && (
+          {department === "accessories" && batch && !blocked && !checking && (
+            <AccessoryArrivalForm batchId={batch.id} workDate={workDate} today={today()} workers={workers} />
+          )}
+
+          {department && department !== "accessories" && !blocked && !checking && (
             <>
               {mode === "slip" && (
                 <div className="space-y-1.5 max-w-sm">

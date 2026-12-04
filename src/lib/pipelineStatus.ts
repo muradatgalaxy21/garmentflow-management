@@ -7,6 +7,9 @@ export interface StageStatusRow {
   status: "open" | "closed";
   start_verification_status: "pending" | "accepted" | "denied";
   end_verification_status: "none" | "pending" | "accepted" | "denied" | "reprocess";
+  opened_at?: string | null;
+  closed_at?: string | null;
+  skip_reason?: string | null;
 }
 
 export interface StageColumn {

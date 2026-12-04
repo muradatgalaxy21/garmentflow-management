@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { batchProgress, batchState, matchesDue, type DeptRow } from "@/lib/batchState";
+import { accessoriesTiming, batchProgress, batchState, matchesDue, stageDays, type DeptRow } from "@/lib/batchState";
 
 const row = (department: string, status: string, start = "accepted", end = "none"): DeptRow =>
   ({ department, status, start_verification_status: start, end_verification_status: end });
@@ -54,5 +54,24 @@ describe("matchesDue", () => {
     expect(matchesDue(null, "none", today, false)).toBe(true);
     expect(matchesDue(null, "overdue", today, false)).toBe(false);
     expect(matchesDue(null, "all", today, false)).toBe(true);
+  });
+});
+
+describe("accessories timing", () => {
+  const now = new Date("2026-12-10T12:00:00Z");
+  it("counts whole days, open stages up to now", () => {
+    expect(stageDays(null)).toBeNull();
+    expect(stageDays("2026-12-01T10:00:00Z", "2026-12-04T09:00:00Z")).toBe(2);
+    expect(stageDays("2026-12-01T10:00:00Z", null, now)).toBe(9);
+    expect(stageDays("2026-12-05T10:00:00Z", "2026-12-01T10:00:00Z")).toBe(0);
+  });
+
+  it("describes start, fabric and close", () => {
+    const open: DeptRow = { ...row("accessories", "open"), opened_at: "2026-12-08T10:00:00Z" };
+    expect(accessoriesTiming(open, null, now)).toMatch(/^Started .* · 2 days so far$/);
+    const closed: DeptRow = { ...row("accessories", "closed"), opened_at: "2026-12-01T10:00:00Z", closed_at: "2026-12-02T11:00:00Z" };
+    expect(accessoriesTiming(closed, "2026-12-01", now)).toMatch(/^Started .* · fabric .* · all in .* · 1 day$/);
+    expect(accessoriesTiming({ ...closed, skip_reason: "before_system" }, null, now)).toBe("Done");
+    expect(accessoriesTiming(undefined, null, now)).toBe("");
   });
 });

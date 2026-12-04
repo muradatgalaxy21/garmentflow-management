@@ -14,6 +14,7 @@ import { StatusBadge, type Tone } from "@/components/admin/StatusBadge";
 import { DEPARTMENT_LABELS } from "@/lib/departmentEntries";
 import { formatBatchIdentity } from "@/lib/batchIdentity";
 import { STAGE_GROUPS, stageState, type StageState, type StageStatusRow } from "@/lib/pipelineStatus";
+import { stageDays } from "@/lib/batchState";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 
@@ -106,7 +107,7 @@ export default function BatchPipelineStatusPage() {
       const [statusRes, bundleRes, qualityRes, dispatchRes, deptEntriesRes] = await Promise.all([
         supabase
           .from("batch_department_status")
-          .select("batch_id, department, status, start_verification_status, end_verification_status")
+          .select("batch_id, department, status, start_verification_status, end_verification_status, opened_at, closed_at, skip_reason")
           .in("batch_id", batchIds),
         supabase.from("production_bundles").select("id, batch_id").in("batch_id", batchIds),
         supabase.from("bundle_quality_status").select("batch_id, is_quality_complete").in("batch_id", batchIds),
@@ -219,7 +220,15 @@ export default function BatchPipelineStatusPage() {
     const ui = STATE_UI[state];
     // Decoration has three alternatives; name the one this batch used.
     const which = stage.departments.length > 1 && department ? ` (${DEPARTMENT_LABELS[department]})` : "";
-    const badge = <StatusBadge tone={ui.tone} icon={ui.icon}>{ui.label}</StatusBadge>;
+    // Accessories is timed (gates nothing): show days spent under the badge.
+    const acc = stage.key === "accessories" ? statusByBatch.get(b.id)?.find((r) => r.department === "accessories") : undefined;
+    const days = acc && !acc.skip_reason ? stageDays(acc.opened_at, acc.status === "closed" ? acc.closed_at : null) : null;
+    const badge = (
+      <>
+        <StatusBadge tone={ui.tone} icon={ui.icon}>{ui.label}</StatusBadge>
+        {days !== null && <span className="block text-xs text-muted-foreground tabular-nums">{days}d{acc?.status === "open" ? " so far" : ""}</span>}
+      </>
+    );
     const action = actionFor(b.id, state);
     const title = `${stage.full}${which}: ${ui.label}`;
     if (!action) return <span title={title}>{badge}</span>;

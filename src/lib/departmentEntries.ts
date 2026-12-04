@@ -210,10 +210,15 @@ export async function deleteDepartmentEntryAndRestock(
 
   const payload = entry.payload ?? {};
   const qty = typeof payload.quantity === "number" ? payload.quantity : 0;
-  // Entries still awaiting (or denied) approval never deducted stock — nothing to restock.
-  const stockTaken = payload.stock_status !== "pending" && payload.stock_status !== "denied";
-  if (entry.inventory_item_id && qty > 0 && stockTaken) {
-    await recordInventoryMovement(entry.inventory_item_id, qty, "in", performedBy, "Restock — deleted work entry");
+  if (entry.inventory_item_id && qty > 0 && payload.arrival === true) {
+    // Accessories arrival ADDED stock — deleting it takes that stock back out.
+    await recordInventoryMovement(entry.inventory_item_id, qty, "out", performedBy, "Removed — deleted accessories arrival");
+  } else {
+    // Entries still awaiting (or denied) approval never deducted stock — nothing to restock.
+    const stockTaken = payload.stock_status !== "pending" && payload.stock_status !== "denied";
+    if (entry.inventory_item_id && qty > 0 && stockTaken) {
+      await recordInventoryMovement(entry.inventory_item_id, qty, "in", performedBy, "Restock — deleted work entry");
+    }
   }
 
   // If this was the last department_entries row for this batch+department, the
@@ -281,7 +286,8 @@ export async function checkDepartmentGate(batchId: string, department: Departmen
   const current = rows.find((r) => r.department === department);
   if (!current) return { allowed: true };
 
-  const earlier = rows.filter((r) => r.order_index < current.order_index);
+  // Accessories never gates later stages (owner decision 04-Dec-2026): it has its own start/close for timing only.
+  const earlier = rows.filter((r) => r.order_index < current.order_index && r.department !== "accessories");
   if (earlier.length === 0) return { allowed: true };
 
   const { data: statuses } = await supabase

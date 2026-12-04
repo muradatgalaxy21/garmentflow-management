@@ -1,6 +1,6 @@
 # 06 — Accessories as a real stage (office entry, fabric unlocks Cutting)
 
-Status: planning (2026-12-04). Not built.
+Status: built on `feature/accessories-stage` (2026-12-04), applied on Test. Live pending.
 
 ## Why
 Live since 2026-11-30 with no one on the worker portal; the owner enters everything from the admin side. Manager Entry skips Accessories (`OFFICE_DEPARTMENTS` in `src/lib/officeEntry.ts`; `submit_office_entry` rejects it), so Accessories can only be skipped ("Done before system"), never tracked.

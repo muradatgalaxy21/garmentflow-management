@@ -120,3 +120,21 @@ describe("checkDepartmentGate — stages 10-11 (quality_final, packing)", () => 
     expect(result.allowed).toBe(true);
   });
 });
+
+describe("checkDepartmentGate — accessories gates nothing (plans/06)", () => {
+  it("allows cutting while accessories is open or not started", async () => {
+    statusRows = [{ department: "accessories", status: "open" }];
+    expect((await checkDepartmentGate("batch-1", "cutting")).allowed).toBe(true);
+    statusRows = [];
+    expect((await checkDepartmentGate("batch-1", "cutting")).allowed).toBe(true);
+  });
+
+  it("still blocks decoration until cutting closes, regardless of accessories", async () => {
+    statusRows = [];
+    const result = await checkDepartmentGate("batch-1", "printing");
+    expect(result.allowed).toBe(false);
+    expect(result.blockedByDepartment).toBe("cutting");
+    closedThrough("cutting");
+    expect((await checkDepartmentGate("batch-1", "printing")).allowed).toBe(true);
+  });
+});
