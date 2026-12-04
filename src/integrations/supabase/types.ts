@@ -1466,6 +1466,7 @@ export type Database = {
           material_item_id: string | null
           order_id: string
           qr_code_hash: string
+          size_plan: Json | null
           status: string
           style_number: string
           total_quantity: number
@@ -1477,6 +1478,7 @@ export type Database = {
           material_item_id?: string | null
           order_id: string
           qr_code_hash?: string
+          size_plan?: Json | null
           status?: string
           style_number: string
           total_quantity: number
@@ -1488,6 +1490,7 @@ export type Database = {
           material_item_id?: string | null
           order_id?: string
           qr_code_hash?: string
+          size_plan?: Json | null
           status?: string
           style_number?: string
           total_quantity?: number

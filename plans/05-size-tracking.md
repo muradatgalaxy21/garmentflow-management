@@ -210,4 +210,8 @@ Order is 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7. Sessions 2 and 3 are independent of ea
 - Prefilling a batch's quantity from `orders.color_breakdown` (possible later: colour lines already exist per order).
 
 ## Status log
-(empty; add dated `## YYYY-MM-DD HH:MM` entries per session)
+## 2026-12-04 18:10 — Session 1: DB batch size plan + pack ratio rule (done, Test only)
+- Migration `20261205000000_batch_size_plan.sql` applied to Test: `production_batches.size_plan`, trigger `validate_batch_size_plan`, trigger `validate_pack_ratio_sizes`. `types.ts` updated with the new column only (hand-added: the newer CLI generator rewrote unrelated types, so its full output was not used).
+- `scripts/verify-size-tracking.cjs`: 36 PASS, 0 FAIL on Test (insert, update, pack ratio, legacy, pause, completed/cancelled status-only updates).
+- Choices where the plan was silent: (1) on UPDATE the trigger returns early when neither `size_plan` nor `total_quantity` actually changed, so same-value writes and status-only updates (pause, resume, complete, cancel) never hit the in-progress rule; (2) a legacy batch (plan NULL before and after) keeps `total_quantity` free in any status, as today; (3) labels are stored trimmed and pack ratio keys are rewritten to the plan's spelling; (4) a non-integer or non-number `qty` is refused; (5) pack ratio messages: plan edit that drops a used label says "Remove it from the Pack Ratio first", adding a plan to a legacy batch with a stray label says "Fix the Pack Ratio first".
+- Expected breakage until session 2: the current New Batch dialog and `scripts/seed-mock-data.ts` insert batches without `size_plan` and are now refused. Older verify scripts that insert batches (`verify-office-entry.cjs`, `verify-manager-tracking-insert.cjs`, others) need a `size_plan` added to their throwaway batch inserts; not changed in this session.
