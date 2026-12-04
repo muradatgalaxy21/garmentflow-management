@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Truck, FileText, Loader2, CheckCircle2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -137,14 +137,18 @@ export default function DispatchPage() {
     load();
   };
 
+  // Latest requested batch: a slower earlier reply must not overwrite a newer one.
+  const reportReq = useRef("");
   const loadReport = async (id: string) => {
+    reportReq.current = id;
     setReportBatchId(id);
-    if (!id) { setReport(null); setReportPlan(null); return; }
+    if (!id) { setReport(null); setReportPlan(null); setLoadingReport(false); return; }
     setLoadingReport(true);
     const [r, b] = await Promise.all([
       generateBatchReport(id),
       supabase.from("production_batches").select("size_plan").eq("id", id).maybeSingle(),
     ]);
+    if (reportReq.current !== id) return;
     setReportPlan(asPlan(b.data?.size_plan));
     setReport(r);
     setLoadingReport(false);

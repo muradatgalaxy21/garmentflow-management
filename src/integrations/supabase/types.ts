@@ -2244,6 +2244,14 @@ export type Database = {
           user_id: string
         }[]
       }
+      batch_dept_totals: {
+        Args: { _batch_id: string }
+        Returns: {
+          completed: number
+          department: string
+          wasted: number
+        }[]
+      }
       batch_size_actuals: {
         Args: { _batch_id: string }
         Returns: {

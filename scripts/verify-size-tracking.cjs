@@ -307,6 +307,48 @@ const cleanup = async () => { for (const id of created) { await svc.from("worker
     r = await actual(admin, C);
     ok(r.data.reduce((a, x) => a + x.cut, 0) === ac.s && r.data.reduce((a, x) => a + x.rejected, 0) === aq.s && r.data.reduce((a, x) => a + x.packed, 0) === ap.s, "aggregate: actuals RPC totals equal the row totals");
 
+    // ---------- Review fixes (migration 20261205040000) ----------
+    // Two workers' END rows in the same department: totals RPC and per-size actuals add up, remaining is computable.
+    r = await mkOk({});
+    const D2 = r.data.id;
+    await ent(D2, "cutting", "end", { quantity_completed: 30, sizes_completed: SZ(5, 5, 10, 10) });
+    await ent(D2, "cutting", "end", { quantity_completed: 20, sizes_completed: SZ(0, 5, 10, 5) });
+    await ent(D2, "quality_final", "end", { quantity_completed: 40, quantity_wasted: 2, sizes_wasted: SZ(1, 0, 1, 0) });
+    await ent(D2, "quality_final", "end", { quantity_completed: 5, quantity_wasted: 1, sizes_wasted: SZ(0, 0, 0, 1) });
+    r = await worker.rpc("batch_dept_totals", { _batch_id: D2 });
+    const tot = (d) => r.data?.find((x) => x.department === d);
+    ok(!r.error && tot("cutting").completed === 50 && tot("cutting").wasted === 0, "totals RPC (worker): two cutting rows summed " + msg(r));
+    ok(tot("quality_final").completed === 45 && tot("quality_final").wasted === 3 && tot("packing").completed === 0, "totals RPC: QF completed 45 wasted 3, packing 0");
+    r = await actual(worker, D2);
+    const gd = (l) => r.data.find((x) => x.size === l);
+    ok(gd("16").cut === 5 && gd("S").cut === 10 && gd("M").cut === 20 && gd("XL").cut === 15, "actuals: cut summed across two workers");
+    ok(gd("16").cut - gd("16").rejected === 4 && gd("XL").cut - gd("XL").rejected === 14, "remaining (cut - rejected) per size from actuals");
+    await ent(D2, "cutting", "end", { quantity_completed: 10, office_entry: true });
+    r = await worker.rpc("batch_dept_totals", { _batch_id: D2 });
+    ok(r.data?.find((x) => x.department === "cutting").completed === 50, "totals RPC excludes a pending office row");
+    r = await client.rpc("batch_dept_totals", { _batch_id: D2 });
+    ok(!!cse || !!r.error, "totals RPC as client refused");
+    r = await createClient(URL, ANON, { auth: { persistSession: false } }).rpc("batch_dept_totals", { _batch_id: D2 });
+    ok(!!r.error, "totals RPC as anon refused");
+
+    // Plan update dropping a label with logged work is refused; keeping all labels (other qty) works
+    r = await upd(D2, { size_plan: plan(["16", 5], ["S", 10], ["M", 20], ["2XL", 65]) });
+    ok(!!r.error && /already has work logged/.test(msg(r)), "plan update dropping a used label refused " + msg(r));
+    r = await upd(D2, { size_plan: plan(["16", 5], ["S", 10], ["m", 20], ["XL", 65]) });
+    ok(!!r.error && /already has work logged/.test(msg(r)), "case-only rename of a used label refused " + msg(r));
+    r = await upd(D2, { size_plan: plan(["16", 5], ["S", 10], ["M", 25], ["XL", 65], ["2XL", 5]), total_quantity: 110 });
+    ok(!r.error, "plan update keeping every used label (qty change, new label) accepted " + msg(r));
+
+    // Case-only rename of a label used by the pack ratio rewrites the ratio keys
+    r = await mkOk({});
+    const E2 = r.data.id;
+    r = await svc.from("batch_pack_ratios").insert({ batch_id: E2, ratio: { XL: 6, S: 2 } });
+    ok(!r.error, "ratio seeded " + msg(r));
+    r = await upd(E2, { size_plan: plan(["16", 5], ["s", 10], ["M", 20], ["xl", 65]) });
+    ok(!r.error, "case rename of ratio labels accepted " + msg(r));
+    const { data: pr2 } = await svc.from("batch_pack_ratios").select("ratio").eq("batch_id", E2).single();
+    ok(pr2?.ratio?.xl === 6 && pr2?.ratio?.s === 2 && !("XL" in pr2.ratio) && !("S" in pr2.ratio), "ratio keys rewritten to the new spelling " + JSON.stringify(pr2?.ratio));
+
     // Pause blocks sized inserts; accepting an already filed row still works
     r = await admin.rpc("set_batch_paused", { _batch_id: C, _paused: true, _reason: "verify" });
     r = await ent(C, "packing", "end", { quantity_completed: 1, sizes_completed: SZ(1, 0, 0, 0) });

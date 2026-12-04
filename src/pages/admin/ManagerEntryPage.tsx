@@ -14,7 +14,7 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/components/ConfirmDialog";
 import SizeGrid from "@/components/factory/department-forms/SizeGrid";
-import { asPlan, prefillFromPlan, sumSizes, type SizeRow } from "@/lib/sizes";
+import { asPlan, leftoverSizes, remainingStart, sumSizes, type SizeRow } from "@/lib/sizes";
 // Pakistan-local calendar date (the DB checks work_date against Asia/Karachi); finance.today() is UTC.
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
 import { formatBatchIdentity } from "@/lib/batchIdentity";
@@ -62,6 +62,8 @@ export default function ManagerEntryPage() {
   // Batch size plan and the per-size starting point for new rows (null plan = legacy batch, no grids).
   const [plan, setPlan] = useState<SizeRow[] | null>(null);
   const [start, setStart] = useState<Record<string, number>>({});
+  // True while plan + actuals are being read: size departments stay read-only so typed numbers are not replaced.
+  const [planLoading, setPlanLoading] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -103,23 +105,17 @@ export default function ManagerEntryPage() {
   useEffect(() => {
     setPlan(null);
     setStart({});
-    if (!batchId || !department || !SIZED_OFFICE_DEPARTMENTS.includes(department)) return;
+    if (!batchId || !department || !SIZED_OFFICE_DEPARTMENTS.includes(department)) { setPlanLoading(false); return; }
     let live = true;
+    setPlanLoading(true);
     (async () => {
       const { data: b } = await supabase.from("production_batches").select("size_plan").eq("id", batchId).maybeSingle();
       const p = asPlan(b?.size_plan);
-      if (!p || !live) return;
+      if (!p || !live) { if (live) setPlanLoading(false); return; }
       const { data: act, error } = await supabase.rpc("batch_size_actuals", { _batch_id: batchId });
-      if (error) { toast({ title: "Could not read size numbers", description: error.message, variant: "destructive" }); return; }
-      const byLabel = new Map((act ?? []).map((a) => [a.size, a]));
-      const cut = (l: string) => Number(byLabel.get(l)?.cut ?? 0);
-      let st: Record<string, number>;
-      if (department === "quality_final") st = Object.fromEntries(p.map((r) => [r.size, 0]));
-      else st = Object.fromEntries(p.map((r) => {
-        const a = byLabel.get(r.size);
-        return [r.size, cut(r.size) > 0 ? Math.max(0, cut(r.size) - Number(a?.rejected ?? 0) - Number(a?.packed ?? 0)) : r.qty];
-      }));
-      if (live) { setPlan(p); setStart(st); }
+      if (error) { if (live) setPlanLoading(false); toast({ title: "Could not read size numbers", description: error.message, variant: "destructive" }); return; }
+      const st = remainingStart(department as "quality_final" | "packing", p, act ?? []).start;
+      if (live) { setPlan(p); setStart(st); setPlanLoading(false); }
     })();
     return () => { live = false; };
   }, [batchId, department]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -156,12 +152,21 @@ export default function ManagerEntryPage() {
   const setRow = (i: number, patch: Partial<OfficeRow>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const addAllWorkers = () => {
     const present = new Set(rows.map((r) => r.worker_id));
-    const extra = workerOptions.filter((w) => !present.has(w.id)).map((w) => ({ ...emptyRow(), worker_id: w.id }));
-    setRows((rs) => [...rs.filter((r) => r.worker_id), ...extra]);
+    const kept = rows.filter((r) => r.worker_id);
+    const held = kept.map(sizesOf);
+    const extra = workerOptions.filter((w) => !present.has(w.id)).map((w) => {
+      const row = { ...emptyRow(), worker_id: w.id, ...newSizes(held) };
+      if (row.sizes) held.push(row.sizes);
+      return row;
+    });
+    setRows([...kept, ...extra]);
   };
+  const addRow = () => setRows((rs) => [...rs, { ...emptyRow(), ...newSizes(rs.map(sizesOf)) }]);
 
   const sized = !!plan && !!department && SIZED_OFFICE_DEPARTMENTS.includes(department);
   const sizesOf = (r: OfficeRow) => r.sizes ?? start;
+  // New row prefill = remaining minus what the earlier rows of this slip already hold (first row gets the rest, later rows 0).
+  const newSizes = (held: Record<string, number>[]) => (sized ? { sizes: leftoverSizes(start, held) } : {});
   // On a planned batch the grid decides Packing "Pieces done" / Quality Final "Wasted".
   const withSizes = (r: OfficeRow): OfficeRow => {
     if (!sized || !plan) return r;
@@ -286,7 +291,7 @@ export default function ManagerEntryPage() {
                     <label className="flex items-center gap-2 text-sm text-muted-foreground">
                       <Checkbox checked={allWorkers} onCheckedChange={(v) => setAllWorkers(v === true)} /> Show all workers
                     </label>
-                    <Button type="button" size="sm" variant="outline" onClick={addAllWorkers} disabled={workerOptions.length === 0}>
+                    <Button type="button" size="sm" variant="outline" onClick={addAllWorkers} disabled={workerOptions.length === 0 || planLoading}>
                       <Users className="h-4 w-4 mr-1" /> Add all listed
                     </Button>
                   </div>
@@ -327,11 +332,11 @@ export default function ManagerEntryPage() {
                         )}
                         <div className="space-y-1">
                           <span className="text-xs text-muted-foreground">{mode === "panel" ? "Panels done" : "Pieces done"}</span>
-                          <Input type="number" inputMode="numeric" min={0} aria-label={`Row ${i + 1} done`} className="sm:w-24" value={(derivedDone ? eff.completed : r.completed) || ""} readOnly={derivedDone} onChange={(e) => setRow(i, { completed: int(e.target.value) })} />
+                          <Input type="number" inputMode="numeric" min={0} aria-label={`Row ${i + 1} done`} className="sm:w-24" value={(derivedDone ? eff.completed : r.completed) || ""} readOnly={derivedDone} disabled={planLoading} onChange={(e) => setRow(i, { completed: int(e.target.value) })} />
                         </div>
                         <div className="space-y-1">
                           <span className="text-xs text-muted-foreground">Wasted</span>
-                          <Input type="number" inputMode="numeric" min={0} aria-label={`Row ${i + 1} wasted`} className="sm:w-24" value={(derivedWaste ? eff.wasted : r.wasted) || ""} readOnly={derivedWaste} onChange={(e) => setRow(i, { wasted: int(e.target.value) })} />
+                          <Input type="number" inputMode="numeric" min={0} aria-label={`Row ${i + 1} wasted`} className="sm:w-24" value={(derivedWaste ? eff.wasted : r.wasted) || ""} readOnly={derivedWaste} disabled={planLoading} onChange={(e) => setRow(i, { wasted: int(e.target.value) })} />
                         </div>
                         <div className="col-span-2 sm:col-span-1 flex items-center justify-between sm:justify-end gap-2">
                           {rate !== null && eff.completed > 0 && <span className="text-xs text-muted-foreground whitespace-nowrap">Rs {(rate * eff.completed).toLocaleString()}</span>}
@@ -339,7 +344,8 @@ export default function ManagerEntryPage() {
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
-                        {sized && plan && (
+                        {planLoading && <div className="col-span-2 sm:col-span-5 flex justify-center"><Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /></div>}
+                        {sized && plan && !planLoading && (
                           <div className="col-span-2 sm:col-span-5">
                             <SizeGrid
                               compact
@@ -355,7 +361,7 @@ export default function ManagerEntryPage() {
                     );
                   })}
                 </ul>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setRows((rs) => [...rs, emptyRow()])}>
+                <Button type="button" size="sm" variant="ghost" onClick={addRow} disabled={planLoading}>
                   <Plus className="h-4 w-4 mr-1" /> Add row
                 </Button>
               </div>
@@ -378,7 +384,7 @@ export default function ManagerEntryPage() {
                   {filledRows.length} row(s) · {totals.completed} done · {totals.wasted} wasted
                   {filledRows.length > 0 && <> · {filledRows.filter((r) => r.worker_id).map((r) => workerName(r.worker_id)).slice(0, 3).join(", ")}{filledRows.length > 3 ? "…" : ""}</>}
                 </p>
-                <Button onClick={save} disabled={saving || filledRows.length === 0}>
+                <Button onClick={save} disabled={saving || planLoading || filledRows.length === 0}>
                   {saving && <Loader2 className="h-4 w-4 mr-1 animate-spin" />} Save slip
                 </Button>
               </div>

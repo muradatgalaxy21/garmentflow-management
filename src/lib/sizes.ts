@@ -61,3 +61,43 @@ export const orderSizes = (plan: SizeRow[], extraLabels: string[] = []): string[
 /** {S:10, M:20} -> "S 10 · M 20", plan order first. */
 export const formatSizes = (o: Record<string, number>, plan: SizeRow[] = []): string =>
   orderSizes(plan, Object.keys(o)).filter((l) => l in o).map((l) => `${l} ${o[l]}`).join(" · ");
+
+/** One row of batch_size_actuals (per plan label). */
+export type SizeActual = { size: string; cut: number; rejected: number; packed: number };
+/** END-row totals of one department (batch_dept_totals). */
+export type DeptTotal = { completed: number; wasted: number };
+
+/** Grid starting point = the REMAINING amount per size (several workers may already have filed END rows). */
+export function remainingStart(
+  department: "cutting" | "quality_final" | "packing",
+  plan: SizeRow[],
+  actuals: SizeActual[],
+  qf: DeptTotal = { completed: 0, wasted: 0 },
+): { start: Record<string, number>; available?: Record<string, number>; qfBase?: number } {
+  const act = new Map(actuals.map((r) => [r.size, r]));
+  const cut = (l: string) => Number(act.get(l)?.cut ?? 0);
+  if (department === "cutting") {
+    // plan - already cut, floor 0
+    return { start: Object.fromEntries(plan.map((r) => [r.size, Math.max(0, r.qty - cut(r.size))])) };
+  }
+  const cutTotal = plan.reduce((s, r) => s + cut(r.size), 0);
+  if (department === "quality_final") {
+    // rejects start at 0; completed base = cut total (plan total if nothing cut by size) - QF completed and rejected so far
+    const base = cutTotal > 0 ? cutTotal : planTotal(plan);
+    return {
+      start: Object.fromEntries(plan.map((r) => [r.size, 0])),
+      available: cutTotal > 0 ? Object.fromEntries(plan.map((r) => [r.size, cut(r.size)])) : prefillFromPlan(plan),
+      qfBase: Math.max(0, base - qf.completed - qf.wasted),
+    };
+  }
+  // packing: cut - rejected - packed (floor 0); plan qty for a size with no cutting data
+  const available = Object.fromEntries(plan.map((r) => {
+    const a = act.get(r.size);
+    return [r.size, cut(r.size) > 0 ? Math.max(0, cut(r.size) - Number(a?.rejected ?? 0) - Number(a?.packed ?? 0)) : r.qty];
+  }));
+  return { start: { ...available }, available };
+}
+
+/** Prefill for a new Manager Entry row: what is left after the rows of the same slip already hold (floor 0). */
+export const leftoverSizes = (start: Record<string, number>, held: Record<string, number>[]): Record<string, number> =>
+  Object.fromEntries(Object.entries(start).map(([l, n]) => [l, Math.max(0, n - held.reduce((s, h) => s + (Number(h[l]) || 0), 0))]));

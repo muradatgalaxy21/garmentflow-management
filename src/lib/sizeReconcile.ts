@@ -17,6 +17,9 @@ export type ReconResult = {
   totals: Dept3 & { plan: number; difference: number };
   cuttingClosed: boolean;
   packingClosed: boolean;
+  /** some pieces counted in the totals carry no size (office cutting panels, legacy rows) */
+  cutUnsized: boolean;
+  packUnsized: boolean;
 };
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -50,13 +53,16 @@ export function reconcileSizes(plan: SizeRow[], entries: ReconEntry[], deptStatu
 
   const cuttingClosed = isClosed(deptStatuses, "cutting");
   const packingClosed = isClosed(deptStatuses, "packing");
+  // Unsized pieces make the sized Cut / Packed cells incomplete, so they cannot be called short.
+  const cutUnsized = total.cut > sized.cut;
+  const packUnsized = total.packed > sized.packed;
   const rows: ReconRow[] = orderSizes(plan, Object.keys(bySize)).map((size) => {
     const a = slot(size);
     const q = plan.find((r) => r.size === size)?.qty ?? 0;
     return {
       size, plan: q, ...a, difference: q - a.packed, extra: !plan.some((r) => r.size === size),
-      cutRed: cuttingClosed && a.cut < q, cutAmber: cuttingClosed && a.cut > q,
-      diffRed: packingClosed && a.packed < q, diffAmber: packingClosed && a.packed > q,
+      cutRed: cuttingClosed && !cutUnsized && a.cut < q, cutAmber: cuttingClosed && !cutUnsized && a.cut > q,
+      diffRed: packingClosed && !packUnsized && a.packed < q, diffAmber: packingClosed && !packUnsized && a.packed > q,
     };
   });
   const un: Dept3 = { cut: total.cut - sized.cut, reject: total.reject - sized.reject, packed: total.packed - sized.packed };
@@ -65,7 +71,7 @@ export function reconcileSizes(plan: SizeRow[], entries: ReconEntry[], deptStatu
     rows,
     unsized: un.cut || un.reject || un.packed ? un : null,
     totals: { ...total, plan: planSum, difference: planSum - total.packed },
-    cuttingClosed, packingClosed,
+    cuttingClosed, packingClosed, cutUnsized, packUnsized,
   };
 }
 

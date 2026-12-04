@@ -182,9 +182,14 @@ async function main() {
   async function entry(batch: string, d: string, pcs: number, cost: number) {
     const { count } = await admin.from("department_entries").select("*", { count: "exact", head: true }).eq("batch_id", batch).eq("department", d);
     if (count) return;
+    // Cutting / quality_final / packing END rows on a planned batch need per-size numbers that add up
+    // (pcs always equals the batch total here, so the split follows the plan in ensureBatch).
+    const split = { S: pcs - Math.floor(pcs / 2), M: Math.floor(pcs / 2) };
+    const sizePart = d === "cutting" || d === "packing" ? { quantity_completed: pcs, quantity_wasted: 0, sizes_completed: split }
+      : d === "quality_final" ? { quantity_completed: pcs, quantity_wasted: 0, sizes_wasted: { S: 0, M: 0 } } : {};
     await must(`entry ${d}`, admin.from("department_entries").insert([
       { batch_id: batch, department: d, worker_id: workers[d], stage: "start", payload: { pcs, mock: true } },
-      { batch_id: batch, department: d, worker_id: workers[d], stage: "end", payload: { pcs, mock: true }, total_cost: cost },
+      { batch_id: batch, department: d, worker_id: workers[d], stage: "end", payload: { pcs, mock: true, ...sizePart }, total_cost: cost },
     ]));
   }
   // B1: accessories + cutting closed, printing open (worker on it)

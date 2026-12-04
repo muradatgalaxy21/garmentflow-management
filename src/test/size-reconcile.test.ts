@@ -66,4 +66,21 @@ describe("reconcileSizes", () => {
     expect(r.cuttingClosed).toBe(false);
     expect(sizesShort(r)).toBe(false);
   });
+  it("unsized cutting: no Cut red or amber and no Sizes short from cut", () => {
+    const r = reconcileSizes(plan, [cut(2, 3), end("cutting", { quantity_completed: 25 })], closed("cutting"));
+    expect(r.cutUnsized).toBe(true);
+    expect(r.rows.some((x) => x.cutRed || x.cutAmber)).toBe(false);
+    expect(sizesShort(r)).toBe(false);
+  });
+  it("unsized packing: no Difference red or amber", () => {
+    const r = reconcileSizes(plan, [pack(1, 1), end("packing", { quantity_completed: 28 })], closed("packing"));
+    expect(r.packUnsized).toBe(true);
+    expect(r.rows.some((x) => x.diffRed || x.diffAmber)).toBe(false);
+    expect(sizesShort(r)).toBe(false);
+  });
+  it("fully sized cutting still goes red when short", () => {
+    const r = reconcileSizes(plan, [cut(10, 15)], closed("cutting"));
+    expect(r.cutUnsized).toBe(false);
+    expect(sizesShort(r)).toBe(true);
+  });
 });

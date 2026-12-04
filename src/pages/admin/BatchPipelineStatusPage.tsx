@@ -43,6 +43,21 @@ const OUT_COLUMNS = [
 const ALL_STAGES = STAGE_GROUPS.flatMap((g) => g.stages);
 const ALL = "all";
 
+const PAGE = 1000;
+/** END rows of the three size departments for the given batches, paged (the API caps one reply). */
+async function fetchSizeEntries(batchIds: string[]): Promise<{ data: (ReconEntry & { batch_id: string })[]; failed: boolean }> {
+  const data: (ReconEntry & { batch_id: string })[] = [];
+  if (batchIds.length === 0) return { data, failed: false };
+  for (let from = 0; ; from += PAGE) {
+    const { data: page, error } = await supabase.from("department_entries").select("batch_id, department, stage, payload")
+      .in("batch_id", batchIds).eq("stage", "end").in("department", ["cutting", "quality_final", "packing"])
+      .order("id").range(from, from + PAGE - 1);
+    if (error) { console.error("Sizes short: could not read entries", error); return { data: [], failed: true }; }
+    data.push(...((page ?? []) as (ReconEntry & { batch_id: string })[]));
+    if ((page ?? []).length < PAGE) return { data, failed: false };
+  }
+}
+
 /** Faint dot for "not started"; the text is for screen readers and the legend. */
 const NotStarted = () => (
   <span className="inline-block h-1.5 w-1.5 rounded-full bg-muted-foreground/30" title="Not started">
@@ -122,10 +137,7 @@ export default function BatchPipelineStatusPage() {
         supabase.from("bundle_quality_status").select("batch_id, is_quality_complete").in("batch_id", batchIds),
         supabase.from("batch_dispatches").select("batch_id").in("batch_id", batchIds),
         supabase.from("department_entries").select("batch_id, inventory_item_id").in("batch_id", batchIds).not("inventory_item_id", "is", null),
-        planByBatch.size === 0
-          ? Promise.resolve({ data: null })
-          : supabase.from("department_entries").select("batch_id, department, stage, payload")
-              .in("batch_id", [...planByBatch.keys()]).eq("stage", "end").in("department", ["cutting", "quality_final", "packing"]),
+        fetchSizeEntries([...planByBatch.keys()]),
       ]);
 
       const statusMap = new Map<string, StageStatusRow[]>();
@@ -135,11 +147,12 @@ export default function BatchPipelineStatusPage() {
       setStatusByBatch(statusMap);
 
       const entriesByBatch = new Map<string, ReconEntry[]>();
-      for (const e of (sizeEntriesRes.data ?? []) as (ReconEntry & { batch_id: string })[]) {
+      for (const e of sizeEntriesRes.data) {
         entriesByBatch.set(e.batch_id, [...(entriesByBatch.get(e.batch_id) ?? []), e]);
       }
+      // A failed read gives no chip at all (never a chip computed from partial rows).
       setSizesShortBatches(new Set(
-        [...planByBatch].filter(([id, plan]) =>
+        sizeEntriesRes.failed ? [] : [...planByBatch].filter(([id, plan]) =>
           sizesShort(reconcileSizes(plan, entriesByBatch.get(id) ?? [], statusMap.get(id) ?? []))).map(([id]) => id)
       ));
 

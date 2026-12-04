@@ -9,7 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/i18n/useTranslation";
 import { supabase } from "@/integrations/supabase/client";
 import { getStartRate, insertDepartmentEntry, submitEndForVerification, type Department } from "@/lib/departmentEntries";
-import { asPlan, prefillFromPlan, sumSizes, type SizeRow } from "@/lib/sizes";
+import { asPlan, remainingStart, sumSizes, type SizeRow } from "@/lib/sizes";
 import SizeGrid from "./SizeGrid";
 import type { DepartmentFormProps } from "./types";
 
@@ -33,6 +33,8 @@ export default function EndConfirmationForm({ department, batchId, workerId, sty
   // Quality Final: completed follows (cut total - rejects) until the worker types their own number.
   const [cutBase, setCutBase] = useState(0);
   const [completedTouched, setCompletedTouched] = useState(false);
+  // Inputs stay disabled until plan + actuals are read, so a late load cannot replace typed numbers.
+  const [loadingSizes, setLoadingSizes] = useState(SIZE_DEPTS.includes(department));
 
   const isQF = department === "quality_final";
   // Cutting and packing grid = pieces done; Quality Final grid = rejects.
@@ -49,30 +51,19 @@ export default function EndConfirmationForm({ department, batchId, workerId, sty
     if (!p) { setPlan(null); return; }
     const { data: rows, error } = await supabase.rpc("batch_size_actuals", { _batch_id: batchId });
     if (error) throw error;
-    const act = new Map((rows ?? []).map((r) => [r.size, r]));
-    const cut = (l: string) => Number(act.get(l)?.cut ?? 0);
-    const planQty = prefillFromPlan(p);
-    const cutTotal = p.reduce((s, r) => s + cut(r.size), 0);
-    let start: Record<string, number> = {};
-    let avail: Record<string, number> | undefined;
-    if (department === "cutting") start = planQty;
-    else if (isQF) {
-      p.forEach((r) => (start[r.size] = 0));
-      setCutBase(cutTotal > 0 ? cutTotal : sumSizes(planQty)); // plan fallback when nothing was cut by size
-      setCompletedTouched(false);
-      avail = cutTotal > 0 ? Object.fromEntries(p.map((r) => [r.size, cut(r.size)])) : planQty;
-    } else {
-      // packing: cut - rejected - already packed per size (floor 0); plan qty for a size with no cutting data
-      avail = Object.fromEntries(p.map((r) => {
-        const a = act.get(r.size);
-        return [r.size, cut(r.size) > 0 ? Math.max(0, cut(r.size) - Number(a?.rejected ?? 0) - Number(a?.packed ?? 0)) : r.qty];
-      }));
-      start = { ...avail };
-    }
+    const { data: totals, error: tErr } = await supabase.rpc("batch_dept_totals", { _batch_id: batchId });
+    if (tErr) throw tErr;
+    const qfTotal = (totals ?? []).find((x) => x.department === "quality_final");
+    const r = remainingStart(department as "cutting" | "quality_final" | "packing", p, rows ?? [],
+      { completed: Number(qfTotal?.completed ?? 0), wasted: Number(qfTotal?.wasted ?? 0) });
+    const start = r.start;
+    const avail = r.available;
+    if (isQF) { setCutBase(r.qfBase ?? 0); setCompletedTouched(false); }
     setPlan(p); setSizes(start); setInitial(start); setAvailable(avail);
   };
   useEffect(() => {
-    loadSizes().catch((e) => { setPlan(null); toast({ title: e.message, variant: "destructive" }); });
+    setLoadingSizes(SIZE_DEPTS.includes(department));
+    loadSizes().catch((e) => { setPlan(null); toast({ title: e.message, variant: "destructive" }); }).finally(() => setLoadingSizes(false));
   }, [department, batchId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSubmit = async () => {
@@ -111,13 +102,14 @@ export default function EndConfirmationForm({ department, batchId, workerId, sty
       toast({ title: t("factory.forms.endConfirmation.batchEndSubmitted") });
       onSubmitted();
     } catch (err: any) {
-      const planChanged = sized && /size|plan/i.test(err.message ?? "");
+      // Only the trigger's "Size X is not in this batch's size breakdown" means the plan changed meanwhile.
+      const planChanged = sized && /not in this batch's size breakdown/i.test(err.message ?? "");
       toast({
         title: t(planChanged ? "factory.forms.sizes.planChanged" : "factory.forms.endConfirmation.errorConfirmingEnd"),
         description: err.message,
         variant: "destructive",
       });
-      if (planChanged) loadSizes().catch(() => setPlan(null));
+      if (planChanged) { setLoadingSizes(true); loadSizes().catch(() => setPlan(null)).finally(() => setLoadingSizes(false)); }
     } finally {
       setSubmitting(false);
     }
@@ -127,7 +119,8 @@ export default function EndConfirmationForm({ department, batchId, workerId, sty
   return (
     <Card className="bg-[#e9ecef]/60 border border-slate-300/70 rounded-xl shadow-xs">
       <CardContent className="p-4 space-y-4">
-        {sized && (
+        {loadingSizes && <div className="flex justify-center py-2"><Loader2 className="w-5 h-5 animate-spin text-slate-500" /></div>}
+        {sized && !loadingSizes && (
           <SizeGrid
             title={t(isQF ? "factory.forms.sizes.rejectsTitle" : "factory.forms.sizes.title")}
             plan={plan!}
@@ -144,6 +137,7 @@ export default function EndConfirmationForm({ department, batchId, workerId, sty
             min="0"
             value={completed}
             readOnly={sized && !isQF}
+            disabled={loadingSizes}
             onChange={(e) => { setCompletedTouched(true); setQuantityCompleted(Math.max(0, parseInt(e.target.value) || 0)); }}
             className={bigNumber}
           />
@@ -155,6 +149,7 @@ export default function EndConfirmationForm({ department, batchId, workerId, sty
             min="0"
             value={wasted}
             readOnly={sized && isQF}
+            disabled={loadingSizes}
             onChange={(e) => setQuantityWasted(Math.max(0, parseInt(e.target.value) || 0))}
             className={bigNumber}
           />
@@ -173,7 +168,7 @@ export default function EndConfirmationForm({ department, batchId, workerId, sty
           size="lg"
           className="w-full h-12 text-base font-bold bg-[#4675a8] hover:bg-[#38608b] text-white shadow-xs rounded-xl"
           onClick={handleSubmit}
-          disabled={submitting}
+          disabled={submitting || loadingSizes}
         >
           {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : t("factory.forms.endConfirmation.confirmBatchEnd")}
         </Button>
