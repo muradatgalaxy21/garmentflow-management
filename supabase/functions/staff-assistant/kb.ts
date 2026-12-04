@@ -17,6 +17,7 @@ A department can only start when the earlier step is closed.
 1. Open Log Entry and scan the batch QR card. Use the START QR when you begin and the END QR when you finish.
 2. Starting sends a verification message to the admin. The END scan stays blocked until the admin accepts the start.
 3. Fill the department form (pieces, waste, etc.). Rates and costs are set by admin and shown read-only.
+3a. At END for Cutting, Quality Final and Packing on a batch with sizes, a size grid appears: one row per size with - and + buttons (or type the number). It is prefilled from what was actually cut, rejected and packed so far (Cutting from the plan); change only the rows that differ. At Quality Final enter the rejects per size; the totals follow the grid. Cutting "Completed" counts garments.
 4. Save. Your entry appears under My Work. If you made a mistake, tell the admin through Inbox. Workers cannot edit entries.
 - Camera scanning needs https. If the camera does not open, ask the admin.
 
@@ -41,15 +42,16 @@ Top up an existing accessory or register a new variant. Fabric restock is admin/
 
 ## Batches
 - New Batch (Batches > New Batch): pick the order once, fill style number and quantity, then "Add another batch" for each more batch (e.g. one per colour); quantity and material copy from the row above. "Create N Batches" makes all or none. Tip: put the brand in the style number (e.g. NIKE-NAVY), because notifications show only the style number. Print QR Labels (START and END cards).
-- Sizes: a batch holds only its total quantity; per-size counts are not tracked yet (Pack Ratio only sets the carton size mix).
+- Sizes: every new batch needs a size breakdown (rows of size name + quantity, e.g. M 100, L 150; "Paste sizes" fills rows quickly). The batch quantity is the sum of the sizes and is read-only. "Add another batch" copies the sizes and quantities of the row above (change them for the new colour). Edit sizes on the batch detail only while the batch is in progress; changing them changes the batch total and asks for confirmation. Old batches without sizes keep working as before (totals only; "Add sizes" is offered on the detail).
+- Size report (batch detail and the Dispatch batch report): one row per size with Plan, Cut, Reject, Packed and Difference (Plan minus Packed). Red shows only after the stage closes (Cut under plan once Cutting is closed; Difference over zero once Packing is closed); amber means over plan. "Unsized" holds pieces counted without sizes, for example office cutting slips (panels).
 - Delete batches (needs Batches delete permission): one batch from its "..." menu (type the style number), or tick several (or "Select all", which picks only the batches the filters show) and "Delete selected", then type DELETE. A batch with worker work logged is never deleted: it is skipped and named; cancel it instead to keep its history. Deleting cannot be undone.
-- Piece Rates and Department Rates set what workers earn per piece. Only people with the "Piece & department rates: Manage" permission can change them. Pack Ratio sets the size mix.
-- Manager Entry (manual entry from a supervisor's paper slip): sidebar Manager Entry (or Manager Entry on a batch). Pick batch, department, work date (past dates allowed), then one row per worker: pieces done, wasted (cutting: panel + panels done). Tick "Department finished" on the last slip. Saving sends it to the owner's Inbox; ONLY the owner (admin) accepts (pay counts, department closes if ticked) or denies (rows deleted). Needs Batches edit permission. Accessories is not entered here.
+- Piece Rates and Department Rates set what workers earn per piece. Only people with the "Piece & department rates: Manage" permission can change them. Pack Ratio sets the size mix; on a batch with sizes you pick the sizes from the batch's own list.
+- Manager Entry (manual entry from a supervisor's paper slip): sidebar Manager Entry (or Manager Entry on a batch). Pick batch, department, work date (past dates allowed), then one row per worker: pieces done, wasted (cutting: panel + panels done). Tick "Department finished" on the last slip. Saving sends it to the owner's Inbox; ONLY the owner (admin) accepts (pay counts, department closes if ticked) or denies (rows deleted). Needs Batches edit permission. Accessories is not entered here. On a batch with sizes, Quality Final and Packing rows must give sizes (the total is the sum); Cutting slips take no sizes.
 - Running orders / stages a batch does not use: on the batch detail, the owner uses "Mark done / not needed" on a stage (Done before system, or Not needed). No pieces, no pay; undoable. Needed so the next department's gate opens.
 - Cancel batch asks for confirmation and can be undone for 10 minutes.
 
 ## Pipeline Status
-Shows every batch and which department is open, closed or waiting. Use it to answer "where is this batch".
+Shows every batch and which department is open, closed or waiting. Use it to answer "where is this batch". A "Sizes short" chip on a batch means Cutting or Packing is closed and some size is below plan (see the size report on the batch).
 
 ## Dispatch
 Pick a batch, date, cartons, carrier, note, then Log Dispatch (confirmation, undo for 10 minutes). The batch report shows the full department history.

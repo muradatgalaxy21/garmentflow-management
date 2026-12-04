@@ -16,6 +16,8 @@ import { formatBatchIdentity } from "@/lib/batchIdentity";
 import { STAGE_GROUPS, stageState, type StageState, type StageStatusRow } from "@/lib/pipelineStatus";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
+import { asPlan } from "@/lib/sizes";
+import { reconcileSizes, sizesShort, type ReconEntry } from "@/lib/sizeReconcile";
 
 interface BatchRow {
   id: string;
@@ -72,6 +74,7 @@ export default function BatchPipelineStatusPage() {
   const [qualityCompleteCounts, setQualityCompleteCounts] = useState<Map<string, number>>(new Map());
   const [dispatchedBatches, setDispatchedBatches] = useState<Set<string>>(new Set());
   const [shortfallBatches, setShortfallBatches] = useState<Set<string>>(new Set());
+  const [sizesShortBatches, setSizesShortBatches] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [order, setOrder] = useState(ALL);
 
@@ -80,7 +83,7 @@ export default function BatchPipelineStatusPage() {
       setLoading(true);
       const { data: batchData } = await supabase
         .from("production_batches")
-        .select("id, style_number, material_item_id, orders(order_number, party_name)")
+        .select("id, style_number, material_item_id, size_plan, orders(order_number, party_name)")
         .in("status", ["in_progress", "paused"])
         .order("created_at", { ascending: false });
 
@@ -99,19 +102,30 @@ export default function BatchPipelineStatusPage() {
         setQualityCompleteCounts(new Map());
         setDispatchedBatches(new Set());
         setShortfallBatches(new Set());
+        setSizesShortBatches(new Set());
         setLoading(false);
         return;
       }
 
-      const [statusRes, bundleRes, qualityRes, dispatchRes, deptEntriesRes] = await Promise.all([
+      // Batches with a size plan: one query for their END rows (plan-less batches get no chip).
+      const planByBatch = new Map<string, NonNullable<ReturnType<typeof asPlan>>>();
+      for (const b of (batchData as unknown as { id: string; size_plan: unknown }[] | null) ?? []) {
+        const plan = asPlan(b.size_plan);
+        if (plan) planByBatch.set(b.id, plan);
+      }
+      const [statusRes, bundleRes, qualityRes, dispatchRes, deptEntriesRes, sizeEntriesRes] = await Promise.all([
         supabase
           .from("batch_department_status")
-          .select("batch_id, department, status, start_verification_status, end_verification_status")
+          .select("batch_id, department, status, skip_reason, start_verification_status, end_verification_status")
           .in("batch_id", batchIds),
         supabase.from("production_bundles").select("id, batch_id").in("batch_id", batchIds),
         supabase.from("bundle_quality_status").select("batch_id, is_quality_complete").in("batch_id", batchIds),
         supabase.from("batch_dispatches").select("batch_id").in("batch_id", batchIds),
         supabase.from("department_entries").select("batch_id, inventory_item_id").in("batch_id", batchIds).not("inventory_item_id", "is", null),
+        planByBatch.size === 0
+          ? Promise.resolve({ data: null })
+          : supabase.from("department_entries").select("batch_id, department, stage, payload")
+              .in("batch_id", [...planByBatch.keys()]).eq("stage", "end").in("department", ["cutting", "quality_final", "packing"]),
       ]);
 
       const statusMap = new Map<string, StageStatusRow[]>();
@@ -119,6 +133,15 @@ export default function BatchPipelineStatusPage() {
         statusMap.set(row.batch_id, [...(statusMap.get(row.batch_id) ?? []), row]);
       }
       setStatusByBatch(statusMap);
+
+      const entriesByBatch = new Map<string, ReconEntry[]>();
+      for (const e of (sizeEntriesRes.data ?? []) as (ReconEntry & { batch_id: string })[]) {
+        entriesByBatch.set(e.batch_id, [...(entriesByBatch.get(e.batch_id) ?? []), e]);
+      }
+      setSizesShortBatches(new Set(
+        [...planByBatch].filter(([id, plan]) =>
+          sizesShort(reconcileSizes(plan, entriesByBatch.get(id) ?? [], statusMap.get(id) ?? []))).map(([id]) => id)
+      ));
 
       const bundleMap = new Map<string, number>();
       for (const row of bundleRes.data ?? []) {
@@ -255,6 +278,10 @@ export default function BatchPipelineStatusPage() {
     };
   };
 
+  const sizesChip = (b: BatchRow) => sizesShortBatches.has(b.id) && (
+    <StatusBadge tone="warning" icon={AlertTriangle}>Sizes short</StatusBadge>
+  );
+
   const batchLink = (b: BatchRow) =>
     can("batches.view") ? (
       <Link to={`/admin/batches?batch=${b.id}`} className="font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm">
@@ -321,7 +348,7 @@ export default function BatchPipelineStatusPage() {
                           {batchLink(b)}
                           <p className="text-xs text-muted-foreground">{formatBatchIdentity(b.order_number, null, b.party_name)}</p>
                         </div>
-                        {out.stock}
+                        <div className="flex flex-col items-end gap-1">{out.stock}{sizesChip(b)}</div>
                       </div>
                       {STAGE_GROUPS.map((g) => (
                         <div key={g.label} className="border-t border-border pt-2 mt-2">
@@ -378,6 +405,7 @@ export default function BatchPipelineStatusPage() {
                             <th scope="row" className="sticky left-0 z-10 bg-card p-3 text-left font-normal whitespace-nowrap shadow-[inset_-1px_0_0_hsl(var(--border))] group-hover:bg-muted">
                               {batchLink(b)}
                               <p className="text-xs text-muted-foreground">{formatBatchIdentity(b.order_number, null, b.party_name)}</p>
+                              {sizesChip(b) && <div className="mt-1">{sizesChip(b)}</div>}
                             </th>
                             {STAGE_GROUPS.flatMap((g) => g.stages.map((s, i) => (
                               <td key={s.key} className={cn("p-3 text-center group-hover:bg-muted/40", i === 0 && "border-l border-border")}>

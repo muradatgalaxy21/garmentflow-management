@@ -137,7 +137,7 @@ export default function RfqInbox() {
   const convert = async (rfq: Rfq) => {
     setSaving(true);
     try {
-      // 1. Create Order
+      // Creates the order only; batches are created by hand (owner decision 2026-12-04).
       const { data: newOrder, error: oErr } = await supabase
         .from("orders")
         .insert({
@@ -152,20 +152,7 @@ export default function RfqInbox() {
 
       if (oErr) throw oErr;
 
-      // 2. Create Batch
-      const styleNum = `STYLE-${rfq.product_type ? rfq.product_type.slice(0, 3).toUpperCase() : "GAR"}-${Date.now().toString().slice(-4)}`;
-      const { error: bErr } = await supabase.from("production_batches").insert({
-        order_id: newOrder.id,
-        style_number: styleNum,
-        total_quantity: newOrder.quantity,
-        // Sizes are mandatory on new batches; an RFQ has none, so start with one "ALL" line the owner edits on the batch.
-        size_plan: [{ size: "ALL", qty: newOrder.quantity }],
-        status: "in_progress",
-      });
-
-      if (bErr) throw bErr;
-
-      toast({ title: "Order & Batch Created!", description: `Created Order #${newOrder.order_number} & Batch #${styleNum}` });
+      toast({ title: "Order Created!", description: `Created Order #${newOrder.order_number}. Create batches with New Batch.` });
       setSelected(null);
       load();
     } catch (err: any) {
@@ -376,7 +363,7 @@ export default function RfqInbox() {
                       onClick={() => convert(selected)}
                       disabled={saving}
                     >
-                      Convert to Production Order &amp; Batch
+                      Convert to Production Order
                     </Button>
                   </section>
                 )}

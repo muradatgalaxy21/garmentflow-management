@@ -5,6 +5,7 @@ export type StageState = "not_started" | "in_progress" | "needs_approval" | "sen
 export interface StageStatusRow {
   department: Department;
   status: "open" | "closed";
+  skip_reason?: string | null;
   start_verification_status: "pending" | "accepted" | "denied";
   end_verification_status: "none" | "pending" | "accepted" | "denied" | "reprocess";
 }
