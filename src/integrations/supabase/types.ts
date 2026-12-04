@@ -2244,6 +2244,15 @@ export type Database = {
           user_id: string
         }[]
       }
+      batch_size_actuals: {
+        Args: { _batch_id: string }
+        Returns: {
+          cut: number
+          packed: number
+          rejected: number
+          size: string
+        }[]
+      }
       can_manage_pay_of: { Args: { _target: string }; Returns: boolean }
       can_worker_enter_phase: {
         Args: { _phase_id: string; _worker_id: string }
