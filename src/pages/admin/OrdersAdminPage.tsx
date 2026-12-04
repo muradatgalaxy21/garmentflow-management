@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Plus, Loader2, LayoutList, Kanban, Trash2, ChevronRight, ClipboardList } from "lucide-react";
+import { Plus, Loader2, LayoutList, Kanban, Pencil, Trash2, ChevronRight, ClipboardList } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -102,6 +102,9 @@ const orderSchema = z.object({
   expected_delivery: z.string().optional(),
 });
 
+// Order number, client and currency stay locked after creation.
+const editSchema = orderSchema.pick({ product_summary: true, quantity: true, total_amount: true, expected_delivery: true });
+
 const QUICK: { key: QuickFilter; label: string; hint: string }[] = [
   { key: "blocked", label: "Blocked", hint: "A batch is waiting on a supervisor to verify (or was denied) a department start/end" },
   { key: "overdue", label: "Overdue", hint: "Expected delivery has passed and the order isn't shipped yet" },
@@ -115,6 +118,7 @@ export default function OrdersAdminPage() {
   const [deptRows, setDeptRows] = useState<DeptStatusRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<Order | null>(null);
   const [draftStatus, setDraftStatus] = useState<OrderStatus>("pending");
   const [draftTracking, setDraftTracking] = useState("");
@@ -245,7 +249,7 @@ export default function OrdersAdminPage() {
       product_summary: String(fd.get("product_summary") ?? ""),
       quantity: fd.get("quantity"),
       total_amount: fd.get("total_amount") || undefined,
-      currency: String(fd.get("currency") ?? "USD"),
+      currency: String(fd.get("currency") ?? "PKR"),
       expected_delivery: String(fd.get("expected_delivery") ?? "") || undefined,
     });
     if (!parsed.success) {
@@ -259,7 +263,7 @@ export default function OrdersAdminPage() {
       product_summary: parsed.data.product_summary,
       quantity: parsed.data.quantity,
       total_amount: parsed.data.total_amount ?? null,
-      currency: parsed.data.currency ?? "USD",
+      currency: parsed.data.currency ?? "PKR",
       expected_delivery: parsed.data.expected_delivery || null,
       party_name: client?.company || client?.full_name || null,
     });
@@ -269,6 +273,49 @@ export default function OrdersAdminPage() {
     }
     toast({ title: "Order created" });
     setCreating(false);
+    load();
+  };
+
+  const handleEdit = async (order: Order, form: HTMLFormElement) => {
+    const fd = new FormData(form);
+    const parsed = editSchema.safeParse({
+      product_summary: String(fd.get("product_summary") ?? ""),
+      quantity: fd.get("quantity"),
+      total_amount: fd.get("total_amount") || undefined,
+      expected_delivery: String(fd.get("expected_delivery") ?? "") || undefined,
+    });
+    if (!parsed.success) {
+      toast({ title: "Invalid input", description: parsed.error.issues[0].message, variant: "destructive" });
+      return;
+    }
+    const next = {
+      product_summary: parsed.data.product_summary,
+      quantity: parsed.data.quantity,
+      total_amount: parsed.data.total_amount ?? null,
+      expected_delivery: parsed.data.expected_delivery || null,
+    };
+    const change = (a: unknown, b: unknown) => (String(a ?? "—") === String(b ?? "—") ? String(b ?? "—") : `${a ?? "—"} → ${b ?? "—"}`);
+    const ok = await confirm({
+      title: `Save changes to order ${order.order_number}?`,
+      description: "The client sees these details. You can undo this for 10 minutes.",
+      details: [
+        ["Product", change(order.product_summary, next.product_summary)],
+        ["Quantity", change(order.quantity, next.quantity)],
+        ["Total amount", change(order.total_amount, next.total_amount)],
+        ["Expected delivery", change(order.expected_delivery, next.expected_delivery)],
+      ],
+    });
+    if (!ok) return;
+    const error = await withUndo(
+      `Order ${order.order_number} updated`,
+      async () => (await supabase.from("orders").update(next).eq("id", order.id)).error,
+      load,
+    );
+    if (error) {
+      toast({ title: "Update failed", description: error.message, variant: "destructive" });
+      return;
+    }
+    setEditing(false);
     load();
   };
 
@@ -577,7 +624,7 @@ export default function OrdersAdminPage() {
               <Field label="Total Amount" name="total_amount" type="number" step="0.01" />
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Currency" name="currency" defaultValue="USD" />
+              <Field label="Currency" name="currency" defaultValue="PKR" />
               <Field label="Expected Delivery" name="expected_delivery" type="date" />
             </div>
             <DialogFooter>
@@ -647,6 +694,11 @@ export default function OrdersAdminPage() {
                       {saving ? "Saving..." : "Save Update"}
                     </Button>
                   )}
+                  {can("orders.update") && (
+                    <Button variant="outline" className="w-full" onClick={() => setEditing(true)}>
+                      <Pencil className="w-4 h-4 mr-2" /> Edit Order Details
+                    </Button>
+                  )}
                   {(can("clients.create") || can("orders.create")) && (
                     <Button variant="outline" className="w-full" onClick={issueAccessCode} disabled={issuingCode}>
                       {issuingCode ? "Issuing..." : "Issue Client Access Code"}
@@ -663,6 +715,40 @@ export default function OrdersAdminPage() {
           )}
         </SheetContent>
       </Sheet>
+
+      <Dialog open={editing && !!selected} onOpenChange={setEditing}>
+        <DialogContent className="max-w-md">
+          {selected && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Edit order {selected.order_number}</DialogTitle>
+              </DialogHeader>
+              <form
+                className="space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleEdit(selected, e.currentTarget);
+                }}
+              >
+                {(batchesByOrder.get(selected.id)?.length ?? 0) > 0 && (
+                  <p className="rounded-md border border-border bg-muted p-3 text-sm">
+                    Production has batches for this order. Changing the order quantity does not change batch quantities.
+                  </p>
+                )}
+                <Field label="Product Summary *" name="product_summary" required maxLength={500} defaultValue={selected.product_summary} />
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Quantity *" name="quantity" type="number" min="1" required defaultValue={selected.quantity} />
+                  <Field label={`Total Amount (${selected.currency ?? "PKR"})`} name="total_amount" type="number" step="0.01" min="0" defaultValue={selected.total_amount ?? ""} />
+                </div>
+                <Field label="Expected Delivery" name="expected_delivery" type="date" defaultValue={selected.expected_delivery ?? ""} />
+                <DialogFooter>
+                  <Button type="submit">Save changes</Button>
+                </DialogFooter>
+              </form>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!issuedCode} onOpenChange={(o) => !o && setIssuedCode(null)}>
         <DialogContent className="max-w-sm">

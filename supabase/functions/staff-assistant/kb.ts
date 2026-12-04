@@ -35,6 +35,7 @@ Top up an existing accessory or register a new variant. Fabric restock is admin/
 ## Orders
 - New Order (Orders > Add). Open an order to change status (pending, in production, QC, shipped, delivered, cancelled), tracking number, and a note the client sees. Saving asks for confirmation and can be undone for 10 minutes.
 - Issue Client Access Code: one-time code so the client can activate the portal.
+- Edit Order Details (Orders > Edit): change product summary, quantity, total amount or expected delivery after creation. Order number, client and currency are locked. Batch quantities do not change with it. Undo for 10 minutes.
 - Set the order's total amount; receivables only count priced orders.
 - New RFQ or client direct order: every admin, manager and staff member gets a bell alert and an email, and a red banner shows on every admin page until the RFQ leaves "new" or the order leaves "pending".
 
