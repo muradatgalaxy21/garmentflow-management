@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Plus, Loader2, QrCode, Printer, Settings, Eye, Users, Coins, Trash2, Ban, Boxes, X, Layers,
-  CheckCircle2, Circle, CircleDot, Truck, PauseCircle, PlayCircle,
+  CheckCircle2, Circle, CircleDot, Truck, PauseCircle, PlayCircle, ChevronRight,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -153,6 +153,7 @@ export default function BatchManagementPage() {
   const qrCanvasRef = useRef<HTMLCanvasElement>(null);
   const [deletingBatch, setDeletingBatch] = useState<Batch | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [bulkDelete, setBulkDelete] = useState<{ deletable: Batch[]; skipped: Batch[] } | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
 
@@ -701,6 +702,7 @@ export default function BatchManagementPage() {
   };
 
   const today = isoDay(new Date());
+  const soonDay = (() => { const d = new Date(`${today}T00:00:00`); d.setDate(d.getDate() + 3); return isoDay(d); })();
 
   // Everything the list, filters and detail view need per batch, worked out once.
   const rows = useMemo(() => batches.map((b) => {
@@ -725,10 +727,11 @@ export default function BatchManagementPage() {
     (orderFilter === "all" || r.b.order_id === orderFilter) &&
     matchesDue(r.due, dueFilter, today, r.state === "completed" || r.state === "cancelled"));
   const filtersActive = statusFilter !== "all" || stageFilter !== "all" || orderFilter !== "all" || dueFilter !== "all";
-  // Only rows still visible count as selected, so a filter can't hide a batch that gets deleted.
-  const chosen = visible.filter((r) => checked.has(r.b.id)).map((r) => r.b);
-  const allChosen = visible.length > 0 && chosen.length === visible.length;
-  const toggleAll = () => setChecked(allChosen ? new Set() : new Set(visible.map((r) => r.b.id)));
+  // Only rows on screen count as selected, so a filter or a collapsed order can't hide a batch that gets deleted.
+  const shown = visible.filter((r) => !collapsed.has(r.b.order_id));
+  const chosen = shown.filter((r) => checked.has(r.b.id)).map((r) => r.b);
+  const allChosen = shown.length > 0 && chosen.length === shown.length;
+  const toggleAll = () => setChecked(allChosen ? new Set() : new Set(shown.map((r) => r.b.id)));
   const toggleOne = (id: string) => setChecked((prev) => {
     const next = new Set(prev);
     if (!next.delete(id)) next.add(id);
@@ -749,8 +752,6 @@ export default function BatchManagementPage() {
             : r.reasons[0] === "shortfall" ? linkBtn("/admin/inventory", "Open Inventory", "inventory.view")
             : can("batches.update") ? <Button variant="link" size="sm" className="h-auto p-0" onClick={() => openEntry(r.b)}>Log work</Button> : null,
         };
-      case "not_started":
-        return { text: "No stage started yet", action: <Button variant="link" size="sm" className="h-auto p-0" onClick={() => showQr(r.b)}>Print QR labels</Button> };
       case "ready":
         return {
           text: "Packing done",
@@ -767,8 +768,34 @@ export default function BatchManagementPage() {
 
   const stageText = (r: (typeof rows)[number]) => {
     const c = r.progress.current;
-    if (!c) return "Not started";
+    if (!c) return null;
     return c.status === "open" ? `${c.label} · in progress` : `${c.label} · done`;
+  };
+
+  // Batches of one order share its due date, so the list groups by order.
+  const groups = (() => {
+    const byOrder = new Map<string, typeof visible>();
+    for (const r of visible) {
+      const list = byOrder.get(r.b.order_id);
+      if (list) list.push(r); else byOrder.set(r.b.order_id, [r]);
+    }
+    return [...byOrder.entries()].map(([orderId, list]) => ({
+      orderId, o: list[0].o, due: list[0].due, list,
+      qty: list.reduce((s, r) => s + r.b.total_quantity, 0),
+      overdue: list.some((r) => r.overdue),
+      dueSoon: list.some((r) => r.due && r.due >= today && r.due <= soonDay && r.state !== "completed" && r.state !== "cancelled"),
+    }));
+  })();
+  const toggleGroup = (id: string) => setCollapsed((prev) => {
+    const next = new Set(prev);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
+  const summary = {
+    total: rows.length,
+    inProgress: rows.filter((r) => r.state === "in_progress").length,
+    blocked: rows.filter((r) => r.state === "blocked").length,
+    overdue: rows.filter((r) => r.overdue).length,
   };
 
   const ProgressBar = ({ done, total }: { done: number; total: number }) => (
@@ -780,7 +807,7 @@ export default function BatchManagementPage() {
     </div>
   );
 
-  const ROW_GRID = "md:grid-cols-[minmax(0,1.6fr)_5.5rem_minmax(0,1.3fr)_minmax(0,1.7fr)_7.5rem_12.5rem]";
+  const ROW_GRID = "md:grid-cols-[minmax(0,1.4fr)_5.5rem_minmax(0,1.6fr)_minmax(0,1.8fr)_5rem]";
 
   return (
     <div className="space-y-6">
@@ -796,6 +823,15 @@ export default function BatchManagementPage() {
           </Button>
         )}
       </PageHeader>
+
+      {!loading && batches.length > 0 && (
+        <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
+          <span><span className="font-semibold text-foreground tabular-nums">{summary.total}</span> batches</span>
+          <span><span className="font-semibold text-info tabular-nums">{summary.inProgress}</span> in progress</span>
+          <span><span className={`font-semibold tabular-nums ${summary.blocked ? "text-warning" : "text-foreground"}`}>{summary.blocked}</span> blocked</span>
+          <span><span className={`font-semibold tabular-nums ${summary.overdue ? "text-danger" : "text-foreground"}`}>{summary.overdue}</span> overdue</span>
+        </div>
+      )}
 
       {loading ? (
         <div className="flex items-center justify-center py-12">
@@ -878,15 +914,36 @@ export default function BatchManagementPage() {
                 </div>
               )}
               <div className={`hidden md:grid ${ROW_GRID} gap-4 border-b border-border px-4 py-2 admin-label text-xs font-medium text-muted-foreground`}>
-                <span>Batch / order</span><span className="text-right">Qty</span><span>Current stage</span><span>Status / next step</span><span>Due</span><span><span className="sr-only">Actions</span></span>
+                <span>Batch</span><span className="text-right">Qty</span><span>Progress</span><span>Next step</span><span><span className="sr-only">Actions</span></span>
               </div>
-              <ul className="divide-y divide-border">
-                {visible.map((r) => {
+              {groups.map((g) => {
+                const open = !collapsed.has(g.orderId);
+                const dueTone = g.overdue ? "text-danger" : g.dueSoon ? "text-warning" : "text-muted-foreground";
+                return (
+                <section key={g.orderId} className="border-b border-border last:border-b-0">
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(g.orderId)}
+                    aria-expanded={open}
+                    className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 bg-muted/50 px-4 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <ChevronRight className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-90" : ""}`} />
+                    <span className="font-semibold text-foreground">{g.o ? `#${g.o.order_number}` : "No order"}</span>
+                    {g.o?.party_name && <span className="text-muted-foreground">{g.o.party_name}</span>}
+                    <span className="text-muted-foreground">· {g.list.length} {g.list.length === 1 ? "batch" : "batches"} · {g.qty.toLocaleString()} pcs</span>
+                    <span className={`ml-auto font-medium ${dueTone}`}>
+                      {g.due ? `Due ${fmtDate(g.due)}` : "No due date"}
+                    </span>
+                    {g.overdue && <StatusBadge tone="danger">Overdue</StatusBadge>}
+                    {!g.overdue && g.dueSoon && <StatusBadge tone="warning">Due soon</StatusBadge>}
+                  </button>
+              {open && <ul className="divide-y divide-border border-t border-border">
+                {g.list.map((r) => {
                   const next = nextStep(r);
-                  const { b, o } = r;
+                  const { b } = r;
                   const finished = r.state === "completed" || r.state === "cancelled";
                   return (
-                    <li key={b.id} className={`grid grid-cols-1 gap-2 px-4 py-3 md:items-center md:gap-4 ${ROW_GRID}`}>
+                    <li key={b.id} className={`grid grid-cols-1 gap-2 px-4 py-2 md:items-center md:gap-4 ${ROW_GRID}`}>
                       <div className="flex min-w-0 items-start gap-3">
                         {can("batches.delete") && (
                           <Checkbox className="mt-1" checked={checked.has(b.id)} onCheckedChange={() => toggleOne(b.id)} aria-label={`Select ${batchIdentity(b)}`} />
@@ -899,19 +956,18 @@ export default function BatchManagementPage() {
                         >
                           {b.style_number}
                         </button>
-                        <p className="text-xs text-muted-foreground truncate">
-                          {o ? `Order #${o.order_number}` : "Order —"}{o?.party_name ? ` · ${o.party_name}` : ""}
-                          <span className="md:hidden"> · {b.total_quantity.toLocaleString()} pcs</span>
-                        </p>
+                        <p className="text-xs text-muted-foreground md:hidden">{b.total_quantity.toLocaleString()} pcs</p>
                         </div>
                       </div>
                       <div className="hidden md:block text-right text-sm tabular-nums">{b.total_quantity.toLocaleString()} pcs</div>
                       <div className="min-w-0 space-y-1">
-                        <p className="text-sm text-foreground truncate" title={stageText(r)}>{stageText(r)}</p>
-                        <ProgressBar done={r.progress.done} total={r.progress.total} />
+                        <div className="flex min-w-0 items-center gap-2">
+                          <StatusBadge tone={STATE_TONE[r.state]}>{STATE_LABELS[r.state]}</StatusBadge>
+                          {stageText(r) && <span className="text-sm text-foreground truncate" title={stageText(r)!}>{stageText(r)}</span>}
+                        </div>
+                        {r.progress.done > 0 && <ProgressBar done={r.progress.done} total={r.progress.total} />}
                       </div>
                       <div className="min-w-0 space-y-1">
-                        <StatusBadge tone={STATE_TONE[r.state]}>{STATE_LABELS[r.state]}</StatusBadge>
                         {unrated.get(b.id) && (
                           <div className="flex flex-wrap items-center gap-1 text-xs">
                             <span className="rounded-md border border-amber-500/50 bg-amber-500/10 px-1.5 py-0.5 font-medium text-amber-700 dark:text-amber-400">
@@ -927,19 +983,14 @@ export default function BatchManagementPage() {
                           </div>
                         )}
                       </div>
-                      <div className={r.due ? "text-sm" : "hidden md:block text-sm"}>
-                        <span className="md:hidden text-muted-foreground">Due </span>
-                        {r.due ? fmtDate(r.due) : <span className="text-muted-foreground">—</span>}
-                        {r.overdue && <StatusBadge tone="danger" className="ml-1 md:ml-0 md:mt-1 md:flex md:w-fit">Overdue</StatusBadge>}
-                      </div>
                       <div className="flex items-center gap-1 md:justify-end">
                         {!finished && can("batches.update") ? (
-                          <Button size="sm" variant="outline" disabled={r.state === "paused"} title={r.state === "paused" ? "Batch is paused" : undefined} onClick={() => openEntry(b)}>
-                            <Users className="w-4 h-4 mr-1" /> Manager Entry
+                          <Button size="icon" variant="outline" className="h-9 w-9" disabled={r.state === "paused"} title={r.state === "paused" ? "Batch is paused" : "Manager Entry"} aria-label={`Manager Entry for ${b.style_number}`} onClick={() => openEntry(b)}>
+                            <Users className="w-4 h-4" />
                           </Button>
                         ) : (
-                          <Button size="sm" variant="outline" onClick={() => openDetail(b)}>
-                            <Eye className="w-4 h-4 mr-1" /> View
+                          <Button size="icon" variant="outline" className="h-9 w-9" title="View details" aria-label={`View ${b.style_number}`} onClick={() => openDetail(b)}>
+                            <Eye className="w-4 h-4" />
                           </Button>
                         )}
                         <MoreMenu label={`More actions for ${b.style_number}`}>
@@ -970,7 +1021,10 @@ export default function BatchManagementPage() {
                     </li>
                   );
                 })}
-              </ul>
+              </ul>}
+                </section>
+                );
+              })}
             </div>
           )}
         </div>
