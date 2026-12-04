@@ -168,7 +168,7 @@ serve(async (req: Request) => {
         emailFooter(org.company_name);
       for (const to of org.daily_summary_recipients) {
         const r = await sendEmail(to, `[${org.company_name}] Daily summary ${summary.date}`, html);
-        emailed += 1;
+        if (r.sent) emailed += 1;
         emailSent = r.sent || emailSent;
       }
     }

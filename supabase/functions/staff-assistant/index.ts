@@ -70,7 +70,12 @@ Deno.serve(async (req) => {
     const { data: { user } } = await db.auth.getUser();
     if (!user) return json({ error: "Not authenticated" }, 401);
 
-    const { data: roleRows } = await db.from("user_roles").select("role").eq("user_id", user.id);
+    const [{ data: roleRows }, { data: me }] = await Promise.all([
+      db.from("user_roles").select("role").eq("user_id", user.id),
+      db.from("profiles").select("deactivated_at").eq("id", user.id).maybeSingle(),
+    ]);
+    // A removed account keeps a valid token for up to ~1 h: refuse it here (fail closed if unreadable).
+    if (!me || me.deactivated_at) return json({ error: "This account has been removed." }, 403);
     const roles = (roleRows ?? []).map((r) => r.role as string);
     if (!roles.some((r) => ["admin", "staff", "manager", "worker"].includes(r))) {
       return json({ error: "The helper is for factory staff only." }, 403);

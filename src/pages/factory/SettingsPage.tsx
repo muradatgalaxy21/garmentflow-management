@@ -9,6 +9,7 @@ import { useLanguage, type Language } from "@/i18n/LanguageContext";
 import { useTranslation } from "@/i18n/useTranslation";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { DEPARTMENT_LABELS, SUB_DEPARTMENT_LABELS, type Department, type SubDepartment } from "@/lib/departmentEntries";
 
 const LANGS: { code: Language; label: string }[] = [
   { code: "en", label: "English" },
@@ -74,8 +75,8 @@ export default function WorkerSettingsPage() {
   const rows: [string, string | null | undefined][] = [
     [t("factory.settings.name"), details?.full_name],
     [t("factory.settings.employeeId"), details?.employee_id],
-    [t("factory.settings.department"), details?.department],
-    [t("factory.settings.subDepartment"), details?.sub_department],
+    [t("factory.settings.department"), details?.department && (DEPARTMENT_LABELS[details.department as Department] ?? details.department)],
+    [t("factory.settings.subDepartment"), details?.sub_department && (SUB_DEPARTMENT_LABELS[details.sub_department as SubDepartment] ?? details.sub_department)],
     [t("factory.settings.phone"), details?.phone ?? user?.phone],
   ];
 

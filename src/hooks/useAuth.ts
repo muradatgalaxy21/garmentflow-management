@@ -90,7 +90,10 @@ export function useAuth(): AuthState & {
     // Removed account (plans/04e): end the live session; the ban already blocks new logins.
     if (profile?.deactivated_at) {
       setState((s) => ({ ...s, removed: true }));
-      await supabase.auth.signOut();
+      // Local only: the server already deleted the sessions, and a failed network
+      // sign-out would otherwise leave the spinner up forever.
+      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+      setState((s) => ({ ...s, user: null, session: null, roles: [], permissions: [], loading: false }));
       return;
     }
     setState((s) => ({

@@ -54,16 +54,24 @@ serve(async (req: Request) => {
       const name = typeof fullName === "string" ? fullName.trim().slice(0, 100).replace(/[\x00-\x1F\x7F]/g, "") : "";
       if (!name) return json({ error: "Name is required" }, 400);
 
-      const newEmail = typeof email === "string" && email.trim() ? email.trim().toLowerCase() : null;
-      if (newEmail && (newEmail.length > 254 || !EMAIL_RE.test(newEmail))) return json({ error: "Enter a valid email address" }, 400);
-      const rawPhone = typeof phone === "string" ? phone.trim() : "";
-      const newPhone = rawPhone ? normalizePkPhone(rawPhone) : null;
-      if (rawPhone && !newPhone) return json({ error: "Enter a valid Pakistani mobile number (03XXXXXXXXX)" }, 400);
-
       const au = target.user;
       const authPhone = au.phone ? `+${au.phone.replace(/^\+/, "")}` : null;
+      // Phone-only accounts report email as "".
+      const curEmail = au.email ? au.email.toLowerCase() : null;
+      const { data: prof } = await admin.from("profiles").select("phone").eq("id", userId).maybeSingle();
+      const curPhone: string | null = prof?.phone ?? authPhone;
+
+      // The dialog sends back unchanged values too: only a changed email/phone is validated and
+      // checked for duplicates, so a rename never fails on an old non-PK or shared number.
+      const newEmail = typeof email === "string" && email.trim() ? email.trim().toLowerCase() : null;
+      const emailChanged = newEmail !== curEmail;
+      if (emailChanged && newEmail && (newEmail.length > 254 || !EMAIL_RE.test(newEmail))) return json({ error: "Enter a valid email address" }, 400);
+      const rawPhone = typeof phone === "string" ? phone.trim() : "";
+      const phoneChanged = rawPhone !== (curPhone ?? "");
+      const newPhone = !rawPhone ? null : phoneChanged ? normalizePkPhone(rawPhone) : curPhone;
+      if (phoneChanged && rawPhone && !newPhone) return json({ error: "Enter a valid Pakistani mobile number (03XXXXXXXXX)" }, 400);
       const attrs: Record<string, unknown> = { user_metadata: { ...(au.user_metadata ?? {}), full_name: name } };
-      if (newEmail !== (au.email ?? null)) {
+      if (emailChanged) {
         // A worker may have no email: clearing is a no-op, adding one is allowed.
         if (!newEmail && au.email) return json({ error: "An email login cannot be left blank" }, 400);
         if (newEmail) { attrs.email = newEmail; attrs.email_confirm = true; }
@@ -80,12 +88,12 @@ serve(async (req: Request) => {
       }
 
       // Friendly duplicate check on the profile copy (auth enforces the real rule below).
-      if (newEmail) {
+      if (newEmail && emailChanged) {
         // Escape ILIKE wildcards (_ % \) so this is an exact, case-insensitive match.
         const { data: dup } = await admin.from("profiles").select("id").ilike("email", newEmail.replace(/[\\%_]/g, "\\$&")).neq("id", userId).limit(1);
         if (dup?.length) return json({ error: "That email is already used by another account" }, 409);
       }
-      if (newPhone) {
+      if (newPhone && phoneChanged) {
         const { data: dup } = await admin.from("profiles").select("id").eq("phone", newPhone).neq("id", userId).limit(1);
         if (dup?.length) return json({ error: "That phone number is already used by another account" }, 409);
       }
@@ -101,7 +109,7 @@ serve(async (req: Request) => {
       // The auth->profile sync trigger copies email/phone; write the rest (and
       // contact-only phones) directly so the profile is right even if nothing synced.
       const { error: profErr } = await admin.from("profiles")
-        .update({ full_name: name, email: newEmail ?? au.email ?? null, phone: newPhone ?? (authPhone ? authPhone : null) })
+        .update({ full_name: name, email: newEmail ?? curEmail, phone: newPhone ?? (authPhone ? authPhone : null) })
         .eq("id", userId);
       if (profErr) return json({ error: `Login updated but profile failed: ${profErr.message}` }, 500);
       return json({ ok: true });

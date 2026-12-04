@@ -78,6 +78,38 @@ async function issue(by, purpose, target, code) {
     ok(r.status === 403, "employees.update cannot change a manager's login email (takeover guard)");
     r = await res(call(sE, { action: "update", userId: victim.id, fullName: "UM victim renamed", email: victim.email, phone: "" }));
     ok(r.status === 200, "employees.update can still rename a manager");
+    ok((await prof(w1.id)).email === null, "renaming a phone-only worker keeps profile email NULL");
+
+    // ---------- 2026-12-04 review fixes ----------
+    // Unchanged non-PK / shared contact phones must not block a rename.
+    await svc.from("profiles").update({ phone: "+44 7700 900123" }).eq("id", client.id);
+    r = await res(call(sC, { action: "update", userId: client.id, fullName: "UM client renamed", email: client.email, phone: "+44 7700 900123" }));
+    ok(r.status === 200, "rename keeps an unchanged non-Pakistani phone " + (r.status !== 200 ? JSON.stringify(r.data) : ""));
+    r = await res(call(sC, { action: "update", userId: client.id, fullName: "UM client renamed", email: client.email, phone: "+44 7700 900999" }));
+    ok(r.status === 400, "a changed phone is still validated");
+    await svc.from("profiles").update({ phone: "+923001112233" }).eq("id", client2.id);
+    await svc.from("profiles").update({ phone: "+923001112233" }).eq("id", client.id);
+    r = await res(call(sC, { action: "update", userId: client.id, fullName: "UM client shared", email: client.email, phone: "+923001112233" }));
+    ok(r.status === 200, "rename keeps an unchanged phone shared with another account");
+    await svc.from("profiles").update({ phone: null }).eq("id", client.id);
+    await svc.from("profiles").update({ phone: null }).eq("id", client2.id);
+
+    // A removed client's still-valid token cannot place an order.
+    const sClient2 = await login(client2.email, PW);
+    await svc.from("profiles").update({ deactivated_at: new Date().toISOString() }).eq("id", client2.id);
+    const insR = await sClient2.from("orders").insert({ client_id: client2.id, product_summary: "UM removed order", quantity: 1 }).select("id");
+    ok(!!insR.error, "removed client cannot insert an order with a live token");
+    if (insR.data?.length) await svc.from("orders").delete().in("id", insR.data.map((o) => o.id));
+    await svc.from("profiles").update({ deactivated_at: null }).eq("id", client2.id);
+    const ins2 = await sClient2.from("orders").insert({ client_id: client2.id, product_summary: "UM live order", quantity: 1 }).select("id");
+    ok(!ins2.error, "active client can still insert an order " + (ins2.error?.message ?? ""));
+    if (ins2.data?.length) await svc.from("orders").delete().in("id", ins2.data.map((o) => o.id));
+
+    // Service-role checks about a removed user keep their real answer (not NULL).
+    await svc.from("profiles").update({ deactivated_at: new Date().toISOString() }).eq("id", victim.id);
+    const hr = await svc.rpc("has_role", { _user_id: victim.id, _role: "manager" });
+    ok(hr.data === true, "service-role has_role about a removed user returns true, got " + JSON.stringify(hr.data));
+    await svc.from("profiles").update({ deactivated_at: null }).eq("id", victim.id);
     r = await res(call(sE, { action: "update", userId: client.id, fullName: "Hack", email: client.email, phone: "" }));
     ok(r.status === 403, "employees.update cannot edit a client");
     r = await res(call(sE, { action: "update", userId: admin.uid, fullName: "Hack", email: "", phone: "" }));

@@ -143,7 +143,7 @@ function CompanyCard({ row, stamp, save }: SectionProps) {
   const [f, setF] = useState(init);
   const [uploading, setUploading] = useState(false);
   const [saving, run] = useSaving(save);
-  useEffect(() => setF(init), [row.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setF(init), [JSON.stringify(init)]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: keyof typeof init) => (e: React.ChangeEvent<HTMLInputElement>) => setF((p) => ({ ...p, [k]: e.target.value }));
 
   const upload = async (file: File | undefined) => {
@@ -223,7 +223,7 @@ function NotificationsCard({ row, stamp, save }: SectionProps) {
   const [f, setF] = useState(init);
   const [sending, setSending] = useState(false);
   const [saving, run] = useSaving(save);
-  useEffect(() => setF(init), [row.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setF(init), [JSON.stringify(init)]); // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = JSON.stringify(f) !== JSON.stringify(init);
 
   const submit = () => {
@@ -278,7 +278,7 @@ function SecurityCard({ row, stamp, save }: SectionProps) {
   const { toast } = useToast();
   const [days, setDays] = useState(String(row.client_code_expiry_days));
   const [saving, run] = useSaving(save);
-  useEffect(() => setDays(String(row.client_code_expiry_days)), [row.updated_at, row.client_code_expiry_days]);
+  useEffect(() => setDays(String(row.client_code_expiry_days)), [row.client_code_expiry_days]);
   const { data: admins } = useQuery({
     queryKey: ["admin-accounts"],
     queryFn: async () => {
@@ -335,7 +335,7 @@ function FactoryCard({ row, stamp, save }: SectionProps) {
   const init = { lang: row.default_worker_language, low: String(row.low_stock_default), helper: row.staff_helper_enabled };
   const [f, setF] = useState(init);
   const [saving, run] = useSaving(save);
-  useEffect(() => setF(init), [row.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setF(init), [JSON.stringify(init)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = () => {
     const low = Number(f.low);
